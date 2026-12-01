@@ -54,28 +54,29 @@ npm run test
 npm run build
 ```
 
-Current recovered validation status:
+Vitest is rooted at this repository and collects `src/lib/**/*.test.ts`.
+Use `npm ci` for a clean install. The December 2026 stabilization checks use Node.js 24.11.1.
+See [the stabilization report](docs/stabilization-2026-12-01.md) for dated results and open blockers.
 
-- Typecheck passes.
-- ESLint passes with the ESLint CLI.
-- Vitest collects 27 tests across 3 files and passes.
-- Next.js production build passes.
+Run `node scripts/scan-release-secrets.mjs` before staging and add `--staged` before committing.
+The scanner checks configured sensitive values and common token/private-key formats; it is not a full-history or comprehensive DLP audit.
 
 ## Supabase Setup
 
-Apply migrations in order:
+Inspect linked migration history before considering any database changes:
 
 ```bash
-supabase db push
-supabase db seed
+supabase migration list --linked
 ```
 
-Migration files:
+Local migration files are `supabase/migrations/001` through `017`.
+Never edit or reapply an applied migration. Database pushes, seeds and data-writing verification require separate authorization and must not target production during stabilization.
+If linked inspection is denied, the project owner can run [the read-only inspection SQL](docs/stabilization-readonly-inspection.sql).
+API schema presence does not prove migration history, function bodies or RLS definitions match.
 
-1. `supabase/migrations/001_approval_workflow_schema.sql`
-2. `supabase/migrations/002_storage_policies.sql`
+The live-writing verification scripts require both `--allow-test-writes` and `ISE_WRITE_TEST_HOST` matching a disposable UAT project's Supabase hostname. They must not run against production. `scripts/inspect-supabase-readonly.mjs` reads health/schema/bucket metadata without sending mail or modifying remote data.
 
-The seed inserts lookup data and only inserts profile records for Auth users that already exist with matching emails.
+Auth recovery/OTP emails use Supabase Auth's email configuration. Application `SMTP_*` settings configure notification mail only; they do not establish which provider Supabase Auth uses.
 
 ## Environment Variables
 

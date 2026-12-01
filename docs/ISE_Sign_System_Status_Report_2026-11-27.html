@@ -1,0 +1,307 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ISE Sign System Status Report 27 November 2026</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #f2f3f5; color: #202124; font-family: Tahoma, "Leelawadee UI", sans-serif; font-size: 14px; line-height: 1.75; }
+    main { max-width: 1020px; margin: 28px auto; padding: 48px 54px; background: white; }
+    h1, h2, h3 { color: #000; line-height: 1.4; letter-spacing: 0; }
+    h1 { margin: 0 0 8px; font-size: 30px; }
+    h2 { margin: 34px 0 12px; font-size: 21px; }
+    h3 { margin: 24px 0 8px; font-size: 16px; }
+    p { margin: 10px 0; }
+    a { color: #852335; text-underline-offset: 3px; overflow-wrap: anywhere; }
+    .meta, .note { color: #565b61; font-size: 12px; }
+    .summary { font-size: 16px; margin: 24px 0 16px; }
+    .critical { color: #a1212d; font-weight: 700; }
+    .ok { color: #166548; font-weight: 700; }
+    .pending { color: #765407; font-weight: 700; }
+    nav { margin: 24px 0; padding: 12px 0; border-top: 1px solid #ddd; border-bottom: 1px solid #ddd; }
+    nav a { display: inline-block; margin: 3px 16px 3px 0; font-size: 13px; }
+    ul, ol { padding-left: 25px; margin: 8px 0 16px; }
+    li { margin: 5px 0; }
+    code { font-family: Consolas, monospace; font-size: 12px; overflow-wrap: anywhere; }
+    .table-wrap { width: 100%; overflow-x: auto; margin: 14px 0 22px; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; line-height: 1.6; }
+    th, td { border: 1px solid #d9d9d9; padding: 10px 12px; vertical-align: middle; overflow-wrap: anywhere; }
+    th { background: #393d42; color: white; font-weight: 700; text-align: left; }
+    tr:nth-child(even) td { background: #f7f8fa; }
+    .numeric { width: 100px; text-align: right; font-variant-numeric: tabular-nums; }
+    .status { width: 170px; }
+    .small { font-size: 12px; }
+    footer { margin-top: 36px; color: #62676d; font-size: 12px; }
+    @media (max-width: 700px) {
+      main { margin: 0; padding: 26px 18px; }
+      h1 { font-size: 25px; }
+      h2 { font-size: 19px; }
+      table { min-width: 590px; }
+    }
+    @media print {
+      @page { size: A4; margin: 17mm 16mm; }
+      body { background: white; font-size: 10.5pt; line-height: 1.6; }
+      main { max-width: none; margin: 0; padding: 0; }
+      h1 { font-size: 23pt; }
+      h2 { font-size: 16pt; margin-top: 23pt; }
+      h3 { font-size: 12pt; }
+      h1, h2, h3 { break-after: avoid; }
+      p, li { orphans: 3; widows: 3; }
+      table { min-width: 0; font-size: 9pt; }
+      thead { display: table-header-group; }
+      tr { break-inside: avoid; }
+      th, td { padding: 7px 9px; }
+      nav { display: none; }
+      .table-wrap { overflow: visible; }
+      .new-page { break-before: page; }
+      .summary { font-size: 12pt; }
+      code, .meta, .note, footer { font-size: 9pt; }
+      a { color: #202124; }
+    }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>ISE Sign System Status Report</h1>
+    <p>รายงานภาพรวมระบบอนุมัติโครงการ ISE และปัญหาที่ต้องดำเนินการต่อ</p>
+    <p class="meta">วันที่ 27 พฤศจิกายน 2026 · เขตเวลา Asia/Bangkok · Database snapshot เวลา 13:11:33 น.</p>
+    <p class="meta">ขอบเขต: CURRENT LOCAL ISE_Sign และ Supabase ที่เชื่อมต่ออยู่ ไม่ใช่รายงานรับรองระบบ production หรือระบบ Task Tracking อื่น</p>
+  </header>
+
+  <p class="summary"><strong>ข้อสรุป:</strong> ระบบหลักมีโค้ดและฐานข้อมูลรองรับ พร้อมสำหรับ UAT แบบควบคุมหลายส่วน แต่ <span class="critical">ยังไม่ควรประกาศว่า Production Ready</span> เนื่องจากผู้ใช้ยังไม่ได้รับอีเมล reset password อย่างสม่ำเสมอ การรองรับไฟล์ใหญ่ยังไม่ครบทุกเส้นทาง และมีโค้ดสำคัญที่ยังไม่ commit/push</p>
+  <p><strong>สถานะปัญหาล่าสุด:</strong> ผู้ใช้ยืนยันว่า “กดแล้ว link ไม่มาที่อีเมลเหมือนเดิม” จึงถือว่าปัญหาการรับอีเมล <strong>ยังเปิดอยู่</strong> แม้หน้าเว็บแสดงให้ตรวจ inbox และ Supabase บันทึกคำขอใหม่แล้วก็ตาม</p>
+
+  <nav aria-label="Report contents">
+    <a href="#overview">ภาพรวม</a><a href="#features">ความสามารถ</a><a href="#supabase">Supabase</a>
+    <a href="#verification">ผลทดสอบ</a><a href="#issues">ปัญหาปัจจุบัน</a><a href="#git">Git</a>
+    <a href="#actions">งานถัดไป</a><a href="#sources">หลักฐานอ้างอิง</a>
+  </nav>
+
+  <section id="overview">
+    <h2>1 ภาพรวมระบบ</h2>
+    <p>ISE Sign เป็นเว็บภายในสำหรับสร้างคำขอโครงการ แนบเอกสาร ตรวจทาน จัดลำดับผู้อนุมัติ ลงนามและรับรองเอกสาร ติดตามประวัติ แจ้งเตือน และปิดโครงการหลังจบกิจกรรม</p>
+    <p>เทคโนโลยีหลักคือ Next.js 16 App Router, React 19, TypeScript, Tailwind CSS และ Supabase Auth, PostgreSQL, Storage และ RLS โดยใช้ Server Components สำหรับอ่านข้อมูล และ Server Actions หรือ API routes สำหรับเปลี่ยนแปลงข้อมูล</p>
+    <p>เวอร์ชันใน repository ปัจจุบันระบุ Next.js <strong>16.4.6</strong>, Vitest <strong>4.1.12</strong> และ Nodemailer <strong>10.6.1</strong> ตัวแอป local ใช้พอร์ต <strong>3001</strong> การตรวจเส้นทางผ่าน <code>localhost:3001</code> ทำได้แล้ว ควรใช้ hostname เดิมตลอดขั้นตอน recovery</p>
+    <h3>ผู้ใช้งานและสิทธิ์</h3>
+    <div class="table-wrap"><table>
+      <thead><tr><th style="width:115px">Role</th><th>หน้าที่หลัก</th><th>ข้อจำกัดสำคัญ</th></tr></thead>
+      <tbody>
+        <tr><td>student</td><td>Requester ผ่าน email OTP สร้างและแก้คำขอของตน แนบเอกสาร ติดตาม และปิดโครงการ</td><td>ตรวจ ownership และสถานะที่อนุญาต ไม่เข้าหน้า admin หรือ staff review</td></tr>
+        <tr><td>staff</td><td>ตรวจคำขอ ขอแก้ไข ดำเนิน workflow และงานที่ได้รับมอบหมาย สามารถเป็น requester ของคำขอตนเอง</td><td>การจัดการแต่ละโครงการยังต้องผ่านสิทธิ์ที่เกี่ยวข้อง ไม่ใช่มี role แล้วแก้ได้ทุกโครงการ</td></tr>
+        <tr><td>approver</td><td>เปิดเอกสารที่ได้รับมอบหมาย ตัดสินใจ ลงนามและรับรอง สามารถสร้างคำขอของตนเอง</td><td>ไม่สามารถใช้เมนู admin หรือ staff review ได้โดยอาศัย approver role เพียงอย่างเดียว</td></tr>
+        <tr><td>admin</td><td>ดูแลผู้ใช้ ประเภทโครงการ templates นโยบายแจ้งเตือน audit logs และเครื่องมือทดสอบ</td><td>ต้องเป็นบัญชี active; เครื่องมือลบข้อมูลทดสอบมีเงื่อนไขแยกต่างหาก</td></tr>
+      </tbody>
+    </table></div>
+    <p>หน้า login มีช่องทาง requester OTP และ staff/approver/admin password login อย่างไรก็ตาม OTP flow ปัจจุบันเป็น generic requester: ตรวจรูปแบบอีเมล ใช้ directory เป็นข้อมูลประกอบ และคง role ของ profile เดิมไว้ หากต้องการบังคับบัญชี staff/admin ให้ใช้ password เท่านั้น ต้องยืนยันและบังคับนโยบายนี้เพิ่ม ไม่ควรถือว่าการแยกช่องบน UI เป็นการบังคับสิทธิ์แล้ว</p>
+    <p><strong>เส้นทางหลัก:</strong> สร้าง draft → แนบเอกสาร → submit → staff/workflow review → ขอ revision หรือดำเนินขั้นถัดไป → approve/certify → workflow completed และ certificate → แนบ activity summary report และปิดโครงการ โดยขั้นตอนจริงขึ้นกับ workflow ที่ตั้งไว้</p>
+  </section>
+
+  <section id="features">
+    <h2>2 สถานะความสามารถหลัก</h2>
+    <p class="note">“มีโค้ด” ไม่เท่ากับ “ผ่าน UAT ครบทุกกรณี” ตารางนี้ระบุระดับหลักฐานของแต่ละส่วนแยกกัน</p>
+    <div class="table-wrap"><table>
+      <thead><tr><th style="width:165px">ส่วนงาน</th><th>สิ่งที่มีในระบบปัจจุบัน</th><th class="status">ระดับการยืนยัน</th></tr></thead>
+      <tbody>
+        <tr><td>Authentication</td><td>Email OTP, password login, logout, session cookies และ role destinations</td><td>password/session ทดสอบจริงด้วยบัญชีชั่วคราว; inbox OTP ของผู้ใช้จริงไม่ได้ทดสอบครบ</td></tr>
+        <tr><td>Password recovery</td><td>ขอลิงก์, callback, หน้าตั้งรหัส, ข้อความ rate limit และ same-password</td><td><span class="critical">อีเมลจริงยังมีปัญหา</span>; backend เปลี่ยนรหัสผ่านทดสอบจริงแล้ว</td></tr>
+        <tr><td>Route protection</td><td><code>src/proxy.ts</code>, server-side page guards, action authorization และ RLS</td><td>unit tests และ live security checks ในรอบก่อนหน้า</td></tr>
+        <tr><td>Create Project</td><td>Save Draft/Submit, advisor บังคับเลือก, ISE program, ประเภทโครงการและวันกิจกรรม</td><td>browser Save Draft และ storage/finalize ทดสอบจริงก่อนหน้า; submit ครบทุก role ยังต้อง UAT</td></tr>
+        <tr><td>เอกสาร</td><td>Private bucket, document/version records, SHA-256 และ secure download</td><td>bucket และ records ตรวจ live; การอัปโหลดไฟล์ใหญ่ยังมีช่องว่าง</td></tr>
+        <tr><td>Generic workflow</td><td>ขั้นตอนเรียงลำดับ, sequential/parallel, ผู้รับผิดชอบและ completion rules; save ผ่าน RPC</td><td>มี tests และ RPC remote; ไม่ได้ re-run ทุก mutation กับ remote ในรอบรายงานนี้</td></tr>
+        <tr><td>Staff Review</td><td>เปิดคำขอ แสดงความคิดเห็น ขอ revision และเปลี่ยนสถานะตามสิทธิ์</td><td>มีโค้ดและ route protection; revision/resubmit แบบครบวงจรยังต้องยืนยันซ้ำ</td></tr>
+        <tr><td>Approver Review and Sign</td><td>เอกสาร active version, hash, เปิดอ่าน/ดาวน์โหลด, timestamps, ลายเซ็นและ certification</td><td>live browser เข้าและ reload ผ่านใน fresh session; ไม่ได้ถือว่า approve/sign ครบทุกแบบแล้ว</td></tr>
+        <tr><td>Dashboard</td><td>KPI, trends, bottlenecks, ระยะเวลาดำเนินการ, filters และ legend แยกประเภทโครงการ</td><td>ใช้ query จริงและมี analytics tests; ต้องเทียบตัวเลขกับสิทธิ์/filters ของผู้ใช้จริง</td></tr>
+        <tr><td>History และ notifications</td><td>อ่าน audit logs และ notification logs จาก Supabase ไม่สร้าง timeline สังเคราะห์ในหน้าประวัติโครงการ</td><td>พบ records จริง; มี notification record ไม่ได้แปลว่าอีเมลถูก delivered แล้ว</td></tr>
+        <tr><td>Admin</td><td>Users, project types, workflow templates, reports, audit logs, reminder settings และ bulk test cleanup</td><td>เชื่อม data และป้องกันตาม role; ไม่ได้ทดสอบทุกปุ่ม/ทุก CRUD ซ้ำในรอบนี้</td></tr>
+        <tr><td>Reminders</td><td>Endpoint <code>POST /api/reminders/run</code>, scheduler secret, deduplication และ escalation logic</td><td><span class="pending">ต้องยืนยัน scheduler/live overdue flow</span>; snapshot มี reminder_events = 0</td></tr>
+        <tr><td>Certificate</td><td>สร้างเมื่อ workflow completed และมีหน้าดู certificate</td><td>remote มี certificate 1 record; ไม่ใช่หลักฐานว่าทดสอบ end-to-end ทุก scenario แล้ว</td></tr>
+        <tr><td>Deadline และ closure</td><td>กฎเปิดโครงการ 2/4 เดือน, deadline ปิด, summary report และ confirmations สองช่อง</td><td>มี tests, tables และ RPC; snapshot ยังไม่มี closure record จึงต้อง live UAT</td></tr>
+      </tbody>
+    </table></div>
+    <h3>กฎ deadline ที่โค้ดใช้อยู่</h3>
+    <ul>
+      <li>โครงการของ student ที่ไม่มีการเดินทางต่างประเทศหรือ visa ต้องเปิดก่อนกิจกรรมอย่างน้อย 2 เดือนปฏิทิน; กรณีเดินทางต่างประเทศหรือ visa ใช้ 4 เดือน</li>
+      <li>กิจกรรมจบเดือนมิถุนายน: ปิดภายใน 31 กรกฎาคมปีเดียวกัน; เดือนอื่นใช้วันจบกิจกรรมบวก 1 เดือนปฏิทิน โดยคำนวณตาม Asia/Bangkok</li>
+      <li>การปิดโครงการต้อง approval completed, กิจกรรมสิ้นสุดแล้ว, มี summary report รวมหนึ่งเอกสาร, อยู่ภายใน deadline และยืนยันทั้งงานปิดโครงการและใบเสร็จกับฝ่ายการเงิน</li>
+      <li>ผู้แก้ deadline คือ admin หรือ staff ที่เกี่ยวข้องกับโครงการ/workflow; requester เป็นผู้ดำเนินการปิดโครงการ การปิดบันทึกแยกจาก approval status ที่ยังเป็น completed</li>
+    </ul>
+  </section>
+
+  <section id="supabase" class="new-page">
+    <h2>3 Supabase และข้อมูลที่ตรวจจริง</h2>
+    <p>ตรวจแบบ read-only วันที่ 27 พฤศจิกายน 2026 เวลา <strong>13:11:33 น.</strong> ไม่ได้สร้างคำขอ reset ไม่ได้แก้ข้อมูล และไม่ได้ apply migration ในการจัดทำรายงานนี้</p>
+    <ul>
+      <li><span class="ok">Database และ service-role query ตอบสนอง</span> ตารางที่ตรวจนับด้านล่างไม่มี query error</li>
+      <li><span class="ok">project-documents มีอยู่และเป็น private</span> bucket file-size limit คือ 52,428,800 bytes หรือ 50 MiB</li>
+      <li>พบ fields ที่ใช้กับ requester, advisor, opening/closure deadlines, travel requirement, document hash/version และ project closure ผ่าน remote API schema</li>
+      <li>พบ RPC paths: <code>save_student_project_workflow</code>, <code>cancel_project</code>, <code>admin_delete_test_projects</code>, <code>close_project</code>, <code>project_opening_deadline</code> และ <code>project_closure_deadline</code> การพบ path ไม่ใช่การตรวจ function body หรือพิสูจน์ว่า mutation ทุกกรณีทำงานถูกต้อง</li>
+      <li>บัญชี admin ที่ใช้ตรวจ recovery มี Auth user และ active profile คำขอ recovery ล่าสุดที่อ่านได้คือ <strong>13:05:56 น.</strong> เวลาไทย เป็นหลักฐานว่ามีคำขอใหม่ ไม่ใช่ใบยืนยันการส่งถึง inbox</li>
+    </ul>
+    <div class="table-wrap"><table>
+      <thead><tr><th>ตาราง</th><th class="numeric">จำนวน records</th><th>ความหมาย</th></tr></thead>
+      <tbody>
+        <tr><td><code>profiles</code></td><td class="numeric">12</td><td>รวม profiles ที่มีอยู่ ไม่ได้หมายความว่าทุกบัญชี active หรือเป็นผู้ใช้ production</td></tr>
+        <tr><td><code>projects</code></td><td class="numeric">2</td><td>ยอดรวมผ่าน service role ไม่ใช่ยอด Dashboard ของทุก role</td></tr>
+        <tr><td><code>project_documents</code></td><td class="numeric">2</td><td>เอกสารหลัก</td></tr>
+        <tr><td><code>project_document_versions</code></td><td class="numeric">4</td><td>เวอร์ชันที่เก็บไว้</td></tr>
+        <tr><td><code>workflow_steps</code></td><td class="numeric">3</td><td>ขั้นตอน workflow</td></tr>
+        <tr><td><code>workflow_assignments</code></td><td class="numeric">6</td><td>งานมอบหมาย</td></tr>
+        <tr><td><code>approval_actions</code></td><td class="numeric">2</td><td>รายการตัดสินใจที่มีอยู่</td></tr>
+        <tr><td><code>certificates</code></td><td class="numeric">1</td><td>พบข้อมูล certificate แต่ไม่ได้รับรอง scenario ทั้งหมด</td></tr>
+        <tr><td><code>notification_logs</code></td><td class="numeric">15</td><td>notification records ไม่ใช่หลักฐาน email delivery ทั้ง 15 ฉบับ</td></tr>
+        <tr><td><code>audit_logs</code></td><td class="numeric">49</td><td>ประวัติการทำรายการ รวมประวัติที่อาจมาจากการทดสอบก่อนหน้า</td></tr>
+        <tr><td><code>reminder_events</code></td><td class="numeric">0</td><td>ยังไม่มีหลักฐานในตารางนี้สำหรับ overdue reminder ใน snapshot</td></tr>
+        <tr><td><code>project_closures</code></td><td class="numeric">0</td><td>ยังไม่มี closure record ใน snapshot</td></tr>
+        <tr><td><code>ise_project_advisors</code></td><td class="numeric">23</td><td>พบรายชื่ออาจารย์ในตารางจริง</td></tr>
+      </tbody>
+    </table></div>
+    <p class="note">ข้อมูลข้างต้นเป็นภาพ ณ เวลาที่ตรวจและเปลี่ยนได้ภายหลัง จำนวน 0 ไม่ได้แปลว่าโค้ดเสีย และจำนวนที่มากกว่า 0 ไม่ได้พิสูจน์ว่า live flow ทุกขั้นผ่านแล้ว</p>
+    <h3>Schema และ migration</h3>
+    <p>Local มี migration <strong>001 ถึง 017</strong> โดย 016 เพิ่ม advisor/closeout และ 017 เพิ่ม opening deadlines/closure ไม่พบ missing field ในชุดที่ตรวจผ่าน API ครั้งนี้ อย่างไรก็ตามไม่ได้อ่าน migration history, deployed RPC bodies, foreign-key definitions, triggers และ RLS/storage policy definitions ทั้งหมดใหม่ จึงยังไม่ใช่การรับรองว่า remote schema ตรงทุกบรรทัด</p>
+    <p>ก่อน deploy ต้องเทียบ migration history กับ repository ด้วยสิทธิ์ที่เหมาะสม ห้ามแก้ migration ที่ apply แล้วหรือสั่ง reapply 001–017 โดยอาศัยเพียงการที่ไฟล์ยัง untracked ใน Git</p>
+  </section>
+
+  <section id="verification">
+    <h2>4 การทดสอบและขอบเขตหลักฐาน</h2>
+    <div class="table-wrap"><table>
+      <thead><tr><th>การตรวจ</th><th class="status">ผลล่าสุด</th><th>หมายเหตุ</th></tr></thead>
+      <tbody>
+        <tr><td><code>npm run typecheck</code></td><td class="ok">ผ่าน</td><td>รันใหม่ระหว่างจัดทำรายงาน</td></tr>
+        <tr><td><code>npm run lint</code></td><td class="ok">ผ่าน</td><td>รันใหม่ระหว่างจัดทำรายงาน</td></tr>
+        <tr><td><code>npm run test</code></td><td class="ok">260 tests ผ่าน</td><td>27 test files; รันใหม่ 13:13 น. ใน repository root</td></tr>
+        <tr><td><code>npm run build</code></td><td class="ok">ผ่านในรอบแก้ไขล่าสุด</td><td>หลังแก้ same-password และก่อนเริ่มรายงาน ไม่ build ซ้ำเพื่อหลีกเลี่ยงรบกวน server ที่กำลังใช้งาน</td></tr>
+        <tr><td><code>npm audit --json</code></td><td class="ok">0 vulnerabilities</td><td>ตรวจใหม่ในรอบรายงาน ไม่ใช่การรับรองว่าปลอดภัยจากช่องโหว่ทุกประเภท</td></tr>
+        <tr><td>Supabase read-only snapshot</td><td class="ok">ผ่านในขอบเขตที่ตรวจ</td><td>aggregate queries, fields/RPC paths และ private bucket</td></tr>
+      </tbody>
+    </table></div>
+    <h3>Live checks ที่รันจริงในรอบแก้ไขก่อนหน้ารายงาน</h3>
+    <ul>
+      <li><strong>Security runtime:</strong> 37 checks ครอบคลุม anonymous/direct URL, roles, cross-user upload cleanup/finalize, tampering/replay และ browser Save Draft มีการตรวจ records และ storage จริง</li>
+      <li><strong>Approver page:</strong> ใช้ requester/approver ชั่วคราว, PDF ประมาณ 2.5 MB และ saved signature ตรวจ HTML/RSC navigation, Review and Sign, reload และ opened timestamps ผ่านใน fresh browser โดยไม่พบ enqueueModel error ในรอบนั้น</li>
+      <li><strong>Password update:</strong> สร้าง recovery session ให้บัญชีชั่วคราวโดยไม่ส่งอีเมล ตรวจ reused-password message, mismatch, บันทึกรหัสใหม่, sign-out, ปฏิเสธรหัสเดิม และล็อกอินด้วยรหัสใหม่ ผ่านกับ Supabase จริง</li>
+      <li><strong>Recovery UI:</strong> ตรวจ pending/disabled button, ไม่ส่งซ้ำ, success/error states และ mobile layout โดย intercept email POST ทั้งหมด จึงไม่ได้ยืนยัน inbox delivery</li>
+      <li><strong>Callback routing:</strong> มี regression tests สำหรับ recovery ที่ next หายหรือชี้หน้าอื่น และ runtime checks ว่า code ที่ root/login ถูกส่งต่อ callback และ invalid code ถูกปฏิเสธ ไม่เท่ากับการยืนยันลิงก์จากอีเมลจริงของผู้ใช้แล้ว</li>
+    </ul>
+    <p>บัญชี recovery และ approval fixtures ที่ใช้ในรอบล่าสุดถูกลบหลังทดสอบ ส่วน security fixtures เก่าบางบัญชีถูกเก็บเป็น actor ของ immutable audit โดยปิดใช้งาน/ban แล้ว ไม่ได้ลบประวัติ audit</p>
+    <p><strong>สิ่งที่ยังไม่ควรอ้างว่าผ่านครบ:</strong> student รับ OTP จาก inbox จริง → submit → staff revision → อัปโหลดเวอร์ชันใหม่ → workflow หลายแบบ → approve/sign → reminder overdue → certificate → summary report → close project ภายใน scenario เดียวที่ตรวจ records ทุกจุดครบถ้วน</p>
+    <p>การทดสอบปฏิเสธรหัสเดิมของบัญชีชั่วคราวตั้งใจให้เกิด 400 และการทดสอบรหัสซ้ำตั้งใจให้เกิด 422 ใน Auth logs จึงต้องดู actor และเวลา ไม่ควรนำทุก warning ไปสรุปว่าเป็นปัญหาบัญชีผู้ใช้จริง</p>
+  </section>
+
+  <section id="issues" class="new-page">
+    <h2>5 ปัญหาและงานที่ยังเปิดอยู่</h2>
+    <h3>ISS01 อีเมล reset password ยังไม่ได้รับ</h3>
+    <p><strong>ความสำคัญ: สูง · สถานะ: ผู้ใช้ยืนยันปัญหายังเกิด</strong></p>
+    <p>ผู้ใช้เคยได้รับอีเมลจริงหนึ่งช่วง แต่ล่าสุดขอผ่านเว็บแล้วยังไม่รับอีเมล หน้าเว็บแสดง conditional inbox notice และ remote recovery timestamp เปลี่ยน จึงยืนยันได้ว่าคำขอไปถึง Supabase แต่ยังระบุจุดที่ delivery ไม่สำเร็จไม่ได้</p>
+    <p>ยังไม่มี provider delivery/bounce log, suppression status หรือ mailbox quarantine evidence ที่ยืนยันสาเหตุ ไม่ควรสรุปว่าเป็น SMTP quota, Supabase ล่ม หรือมหาวิทยาลัย block โดยไม่มีหลักฐาน อีเมล Auth ใช้การตั้งค่าฝั่ง Supabase ซึ่งแยกจาก SMTP ของ notification provider ในแอป</p>
+    <p><strong>งานถัดไป:</strong> ตรวจ /recover ของบัญชีจริงใน Auth logs แล้วเทียบกับ SMTP delivery/bounce/suppression และ mail trace/quarantine ฝั่งมหาวิทยาลัย รอบล่าสุดที่อ่านได้เวลา 13:05:56 น. หรือ 06:05:56 UTC หากไม่มี event ตรงกันต้องเทียบเวลา attempt ใหม่อย่างควบคุม</p>
+
+    <h3>ISS02 ลิงก์ recovery เคยพาเข้า Dashboard</h3>
+    <p><strong>ความสำคัญ: กลาง · สถานะ: แก้โค้ดแล้ว รอ real-email retest</strong></p>
+    <p>ผู้ใช้เคยรายงานปลายทาง <code>http://localhost:3001/dashboard</code> callback เดิมพึ่ง next ใน URL ปัจจุบันเพิ่มการตรวจ recovery intent จาก PKCE exchange และส่งไป /update-password แม้ next หาย รวมทั้ง forward code ที่ root/login ไป callback</p>
+    <p>Tests และ controlled runtime ผ่าน แต่ยังไม่ได้ยืนยันลิงก์ใหม่จาก inbox ผู้ใช้หลังแก้แบบครบวงจร เพราะปัญหา ISS01 ยังอยู่ สาเหตุ URL chain ของลิงก์เดิมจึงยังไม่ถือว่าพิสูจน์ครบ ห้ามส่งลิงก์ reset หรือ token เต็มมาในรายงาน/logs</p>
+
+    <h3>ISS03 สถาปัตยกรรมอัปโหลดไฟล์ใหญ่ยังไม่ครบ</h3>
+    <p><strong>ความสำคัญ: สูงก่อน production · สถานะ: พบจาก code review ยังไม่ได้รัน payload matrix ใหม่</strong></p>
+    <p>Create Project ใช้ signed upload ตรงจาก browser ไป Supabase แล้ว แต่ <code>uploadDocumentVersionAction</code>, <code>uploadCompletedDocumentAction</code> และ <code>uploadActivitySummaryReportAction</code> ยังรับไฟล์ผ่าน Server Action และอ่านเป็น Buffer มี validation อนุญาตถึง 50 MB ในขณะที่ next.config.ts ไม่ได้ตั้ง serverActions.bodySizeLimit ค่าเริ่มต้นตาม Next.js คือ 1 MB จึงมีช่องว่างระหว่างสิ่งที่ UI/validation ยอมรับกับขนาดคำขอที่ framework รับได้</p>
+    <p>ไม่พบ TUS/resumable implementation ใน src ปัจจุบัน แม้การสร้างโครงการจะอัปโหลดตรงแล้ว ส่วน finalize ยังดาวน์โหลดไฟล์กลับเข้า server เพื่อคำนวณ SHA-256 จึงต้องวัดเวลาและ memory ภายใต้ production limits ด้วย</p>
+    <p><strong>งานถัดไป:</strong> ย้ายทุกเส้นทางไฟล์ใหญ่ไป signed/direct upload, ใช้ resumable/TUS เมื่อเหมาะสม และ finalize แบบ trusted processing โดยรักษา ownership, MIME/size, immutable versions, SHA-256 และ cleanup ห้ามแก้เฉพาะเพิ่ม bodySizeLimit เป็น 50 MB แล้วถือว่าพร้อม Vercel</p>
+
+    <h3>ISS04 งานแก้ไขจำนวนมากยังไม่อยู่ใน Git remote</h3>
+    <p><strong>ความสำคัญ: สูงก่อน release · สถานะ: ยืนยันจาก Git</strong></p>
+    <p>main ที่ commit แล้วตรงกับ remote main แต่ working tree มีการแก้ไขจำนวนมาก รวมไฟล์ security/auth และ migrations ที่ยัง untracked การบอกว่า branch up to date จึงไม่ได้แปลว่าโค้ดล่าสุดทั้งหมดถูกส่งขึ้นแล้ว ดูรายละเอียดในหัวข้อ 6</p>
+    <p><strong>งานถัดไป:</strong> review diff, แยก source/tests/migrations ออกจาก generated presentation artifacts แล้ว commit แบบมีขอบเขต โดยไม่รวม secrets และตรวจ deploy จาก clean checkout</p>
+
+    <h3>ISS05 หลักฐาน UAT ยังไม่ครบทุก workflow</h3>
+    <p><strong>ความสำคัญ: กลางถึงสูงก่อน production · สถานะ: ช่องว่างการทดสอบ ไม่ใช่ยืนยันว่า feature เสีย</strong></p>
+    <p>snapshot มี reminder_events = 0 และ project_closures = 0 ยังไม่ควรอ้างว่า overdue reminder และ closeout ถูกใช้สำเร็จใน live database แล้ว ส่วน approval_actions และ certificate ที่มีอยู่เป็นหลักฐานว่ามีข้อมูล ไม่ใช่การรับรองทุก sequential/parallel scenario</p>
+    <p>ต้องตรวจ workflow save/reorder ว่า ID เดิมคงอยู่และ immutable history ไม่ถูกแก้ รวมถึง revision/resubmit, signing, audit, notifications, certificate และ closure ในชุดทดสอบ end-to-end ที่ระบุ records ตรวจกลับได้</p>
+
+    <h3>ISS06 เอกสารและนโยบายบางส่วนไม่ตรงโค้ดปัจจุบัน</h3>
+    <p><strong>ความสำคัญ: กลาง · สถานะ: ยืนยันจากเอกสารและ source</strong></p>
+    <ul>
+      <li>README ยังระบุ 27 tests และ migration 001–002 แต่ปัจจุบันมี 260 tests ใน 27 files และ local migrations ถึง 017</li>
+      <li>role-permission-matrix.md ยังห้าม staff/approver สร้างโครงการ ซึ่งไม่ตรง generic requester model ปัจจุบัน</li>
+      <li>full-system-audit-report.md เดิมเป็นรายงานเกี่ยวกับ Task Tracking ที่ไม่ใช่ระบบนี้ ไม่ควรใช้เป็นรายงานสถานะ ISE Sign ปัจจุบัน</li>
+      <li>Root / ปัจจุบันเป็นหน้า landing ไม่ได้ redirect /login ตามคำขอเก่า ต้องยืนยันสเปกล่าสุดก่อนเปลี่ยน</li>
+      <li>ต้องยืนยันว่าการเปิด requester OTP ให้ valid email และคง role เดิมสอดคล้องกับนโยบายองค์กรหรือไม่ โดยเฉพาะบัญชี privileged ที่อาจต้องกำหนด password-only/MFA</li>
+    </ul>
+
+    <h3>ISS07 Dashboard และข้อผิดพลาดเก่าต้องยืนยันกับบัญชีเดิม</h3>
+    <p><strong>ความสำคัญ: กลาง · สถานะ: เคยถูกรายงาน ยังไม่ได้พิสูจน์ซ้ำครบในบัญชีจริง</strong></p>
+    <p>เคยมี Dashboard ไม่แสดงข้อมูล, Save Draft/Submit ไม่สำเร็จ และ Review and Sign เกิด enqueueModel error ปัจจุบัน query access ใช้งานได้และ fresh-browser checks บางส่วนผ่าน แต่ไม่ใช่หลักฐานว่าปัญหาใน browser/session เดิมหมดไปแล้ว ต้องเทียบ expected records, role, owner, filters และ date eligibility ในบัญชีที่เคยพบปัญหา</p>
+    <p>ห้ามรวม Dashboard server → Supabase fetch failure กับ Browser → Next.js Server Action fetch failure ว่าเป็นสาเหตุเดียวกัน นอกจากนี้ analytics จำกัดการอ่าน projects/actions ชุดละ 1,000 records เป็นข้อพิจารณาด้าน scalability เมื่อข้อมูลเพิ่ม ไม่ใช่สาเหตุที่ยืนยันแล้วของปัญหาปัจจุบันที่มี projects 2 records</p>
+
+    <h3>การตีความ Auth warnings ที่พบล่าสุด</h3>
+    <p><strong>400 Invalid login credentials</strong> คือการยืนยันข้อมูลล็อกอินไม่ผ่าน ต้องดู actor และเวลา; <strong>422 same_password</strong> คือรหัสใหม่ซ้ำรหัสปัจจุบัน ไม่ใช่หลักฐานว่า /recover ส่งอีเมลล้มเหลว หน้าเว็บปรับให้บอกรหัสซ้ำชัดเจนและคง session ไว้ให้ลองใหม่แล้ว โดยรหัสใหม่สำเร็จจึง sign out กลับ login</p>
+  </section>
+
+  <section id="git">
+    <h2>6 สถานะ Git และความพร้อมปล่อยระบบ</h2>
+    <ul>
+      <li>Branch: <strong>main</strong>; HEAD และ remote main ที่อ่านด้วย git ls-remote ตรงกันที่ <code>fdc96fb76922354937392de7cbe590ffc226d21d</code></li>
+      <li>Commit ล่าสุด: 18 สิงหาคม 2026 ข้อความ <code>update sign layout and add upload final document function</code></li>
+      <li>ก่อนสร้างไฟล์รายงานนี้: <strong>37 tracked changes</strong> และ <strong>135 untracked files</strong> โดย 106 untracked files อยู่ใน presentation-build</li>
+      <li>ไฟล์สำคัญที่ยัง untracked รวม <code>src/proxy.ts</code>, security/authorization helpers, recovery tests/scripts, <code>vitest.config.mts</code> และ migrations 016/017</li>
+      <li>root <code>middleware.ts</code> ถูกลบใน working tree โดยมี <code>src/proxy.ts</code> เป็นตัวแทน ต้องส่งขึ้น release พร้อมกัน ไม่เช่นนั้น deploy อาจขาด route protection ที่เพิ่งเพิ่ม</li>
+      <li>ยังไม่มี commit/push ของงานรอบแก้ไขเหล่านี้ และรายงานนี้ไม่ได้ commit, push, deploy หรือแก้ migration ใด</li>
+    </ul>
+    <p>ตัวเลข untracked จะเพิ่มเมื่อสร้างรายงานนี้ ไม่ควรใช้การ git add ทั้งหมดโดยไม่ตรวจ generated artifacts, conflict files และข้อมูลอ่อนไหวก่อน</p>
+  </section>
+
+  <section id="actions" class="new-page">
+    <h2>7 ลำดับงานที่ควรทำต่อ</h2>
+    <div class="table-wrap"><table>
+      <thead><tr><th style="width:65px">ลำดับ</th><th>งาน</th><th style="width:160px">ผู้เกี่ยวข้อง</th><th>เกณฑ์ยอมรับ</th></tr></thead>
+      <tbody>
+        <tr><td>1</td><td>หาสาเหตุ reset email ไม่เข้า</td><td>Supabase/SMTP admin และ IT อีเมล</td><td>จับคู่ recover request กับ delivery trace ได้ และผู้ใช้รับอีเมลจริง</td></tr>
+        <tr><td>2</td><td>ยืนยัน real-email recovery บน host เดิม</td><td>ผู้ใช้ UAT และผู้พัฒนา</td><td>เปิดลิงก์แล้วเห็น Set a new password ไม่ใช่ Dashboard; ตั้งรหัสใหม่แล้ว logout และ login ได้</td></tr>
+        <tr><td>3</td><td>ทำ direct/resumable uploads ครบทุกหน้า</td><td>ผู้พัฒนา</td><td>ทดสอบไฟล์เล็ก, 2–3 MB และใกล้ 50 MB บนสภาพแวดล้อมเป้าหมาย โดยไม่ส่งไฟล์ใหญ่ผ่าน Server Action</td></tr>
+        <tr><td>4</td><td>UAT workflow และ closeout ครบวงจร</td><td>student, staff, approver, admin</td><td>ตรวจ project/version/assignment/action/audit/notification/certificate/closure records ทุกขั้น</td></tr>
+        <tr><td>5</td><td>ยืนยัน scheduler และ overdue assignment</td><td>ผู้ดูแล deployment</td><td>มีการรันตามเวลา มี reminder_event จริงและไม่ซ้ำ พร้อมตรวจ recipient/delivery</td></tr>
+        <tr><td>6</td><td>ปรับเอกสาร ยืนยัน auth/root policy และ release</td><td>เจ้าของระบบและผู้พัฒนา</td><td>เอกสารตรงโค้ด; clean checkout build/test ผ่าน; migrations ตรง remote; commit/push/deploy ที่ระบุเวอร์ชันได้</td></tr>
+      </tbody>
+    </table></div>
+
+    <h3>Manual actions ใน Supabase Dashboard</h3>
+    <ol>
+      <li>เปิด Logs → Auth หา request /recover ของบัญชีจริงตามเวลาที่กด ดู status และ error code โดยไม่ส่ง token หรือ reset URL เต็ม</li>
+      <li>ตรวจ Authentication → Email/SMTP Settings ว่าใช้ provider ใด การตั้งค่านี้แยกจาก SMTP_* ในแอป ไม่ควรเปลี่ยนหรือ push local config โดยไม่มีข้อมูล provider</li>
+      <li>ตรวจ URL Configuration ให้ Site URL และ Redirect URLs สอดคล้องกับ host/port ที่ใช้จริง รวม callback /auth/callback และ production domain ที่ได้รับอนุญาต ไม่เปิด wildcard กว้างเกินจำเป็นใน production</li>
+      <li>ตรวจ Reset Password email template ว่าลิงก์ตรงกับ recovery flow ที่แอปรองรับ ไม่ใช่ลิงก์ล็อกอินทั่วไป บันทึก template ปัจจุบันก่อนเปลี่ยน</li>
+      <li>ตรวจ migration history และ policy/function definitions แบบ read-only ก่อน deploy ห้าม reapply migration ที่มีประวัติ apply แล้ว</li>
+    </ol>
+    <p>งานนอก Dashboard ที่อาจต้องทำ: เปิด provider delivery/bounce/suppression logs และให้ IT มหาวิทยาลัยตรวจ message trace/quarantine โดยใช้เวลา ผู้ส่ง ผู้รับ และ message ID หากมี ไม่จำเป็นต้องส่ง SMTP password หรือ service-role key ให้กัน</p>
+
+    <h3>UAT ขั้นต่ำก่อนอนุมัติ production</h3>
+    <ol>
+      <li>ตรวจทั้งสี่ role, inactive account และ direct URL/API access ว่าไม่สามารถข้ามสิทธิ์ด้วยการซ่อนเมนูเพียงอย่างเดียว</li>
+      <li>สร้างคำขอใหม่ เลือก ISE และ advisor กด draft แล้ว reload ตรวจ record จริง จากนั้น upload และ submit พร้อมตรวจ requester identity และ deadline</li>
+      <li>ให้ staff ขอ revision; requester แนบเวอร์ชันใหม่; ตรวจว่าเก็บเวอร์ชันและ hash เดิมไว้</li>
+      <li>บันทึก/reorder/แก้ assignee ใน workflow ตรวจ ID เดิมไม่เปลี่ยน และ immutable workflow_change_log ไม่ถูก UPDATE/DELETE</li>
+      <li>รัน sequential/parallel และ all/any/minimum ตามที่รองรับ ตรวจ approver เปิดเอกสาร active version ก่อน certify และตรวจ signed artifact/hash</li>
+      <li>ตรวจการจบ workflow และ certificate, audit และ notification รวมทั้งป้องกัน duplicate submit/certify</li>
+      <li>สร้าง overdue assignment แบบควบคุม ตรวจ reminder endpoint, scheduler, deduplication และ delivery</li>
+      <li>ทดสอบ deadline เดือนมิถุนายนเทียบกับเดือนอื่น ตรวจ report และทั้งสอง confirmations ก่อน close; ตรวจ requester/related staff/admin เทียบกับผู้ไม่มีสิทธิ์</li>
+      <li>ทดสอบไฟล์ใหญ่และ network interruption ทุก upload path บน hosting เป้าหมาย พร้อมตรวจ cleanup และ server resource usage</li>
+    </ol>
+  </section>
+
+  <section id="sources">
+    <h2>8 หลักฐานและไฟล์ที่เกี่ยวข้อง</h2>
+    <p>Source code ที่ใช้ประกอบรายงาน: <code>src/app/actions/auth.ts</code>, <code>src/app/auth/callback/route.ts</code>, <code>src/lib/site-url.ts</code>, <code>src/proxy.ts</code>, <code>src/lib/page-auth.ts</code>, <code>src/lib/route-access.ts</code>, <code>src/app/actions/projects.ts</code>, <code>src/app/projects/new/create-project-form.tsx</code>, <code>src/lib/project-upload-authorization.ts</code>, <code>src/lib/project-request-validation.ts</code>, <code>src/lib/project-deadlines.ts</code>, <code>src/lib/dashboard-analytics.ts</code>, <code>src/lib/data.ts</code>, <code>next.config.ts</code> และ <code>supabase/migrations/001–017</code></p>
+    <p>หลักฐานการทดสอบซ้ำได้: <code>scripts/verify-security-runtime.mjs</code>, <code>scripts/verify-approval-route.mjs</code>, <code>scripts/verify-password-recovery-ui.mjs</code>, <code>scripts/verify-password-recovery-runtime.mjs</code> และ tests ใน <code>src/lib</code> การจัดทำรายงานนี้ไม่ rerun scripts ที่เขียนข้อมูลหรือส่งอีเมล</p>
+    <ul>
+      <li><a href="https://supabase.com/kb/troubleshooting/not-receiving-auth-emails-from-the-supabase-project-OFSNzw">Supabase การตรวจสอบ Auth email ที่ไม่ถึงผู้รับ</a></li>
+      <li><a href="https://supabase.com/docs/guides/auth/auth-smtp">Supabase Auth และ SMTP configuration</a></li>
+      <li><a href="https://supabase.com/docs/guides/auth/debugging/error-codes">Supabase Auth error codes รวม invalid_credentials และ same_password</a></li>
+      <li><a href="https://nextjs.org/docs/app/api-reference/config/next-config-js/serverActions">Next.js Server Actions และ bodySizeLimit</a></li>
+      <li><a href="https://supabase.com/docs/guides/storage/uploads/resumable-uploads">Supabase resumable uploads</a></li>
+    </ul>
+    <p><strong>ขอบเขตความมั่นใจ:</strong> รายงานนี้แยก code inspection, live read-only snapshot, ผลทดสอบในรอบก่อนหน้า และผู้ใช้ยืนยันปัญหา ออกจากกัน ไม่ถือว่าการ build ผ่าน การมี record หรือข้อความ “ตรวจ inbox” เป็นหลักฐานว่าระบบทุกส่วนผ่าน production UAT แล้ว</p>
+  </section>
+  <footer>จัดทำโดย Codex จาก repository ปัจจุบันและหลักฐานการตรวจที่ระบุ ไม่มีการบันทึก .env.local values, passwords, OTP, access tokens, reset links หรือ service-role credentials ลงในรายงานนี้</footer>
+</main>
+</body>
+</html>

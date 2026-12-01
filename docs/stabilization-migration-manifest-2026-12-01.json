@@ -1,0 +1,125 @@
+{
+  "baseCommit": "fdc96fb76922354937392de7cbe590ffc226d21d",
+  "normalization": "UTF-8 text with LF line endings",
+  "migrations": [
+    {
+      "version": "001",
+      "file": "001_approval_workflow_schema.sql",
+      "sha256Lf": "2cab5e2e75cab2d8d3ad1f265f57f5609d07d0709fc6b6dd3e14bad21eaaa6e3",
+      "unchangedFromBaseCommit": true,
+      "remoteHistory": "unavailable: migration list returned 403"
+    },
+    {
+      "version": "002",
+      "file": "002_storage_policies.sql",
+      "sha256Lf": "1c1b8646425a2ff35c74c0a60eebfe52afaf3ff5f904c10fbe53bf959c2b28f1",
+      "unchangedFromBaseCommit": true,
+      "remoteHistory": "unavailable: migration list returned 403"
+    },
+    {
+      "version": "003",
+      "file": "003_student_self_registration.sql",
+      "sha256Lf": "57b36791a7f40a97e1d6065b4411bfa1c0a16c8c3e84c87cbe51ccfdd4dea7d9",
+      "unchangedFromBaseCommit": true,
+      "remoteHistory": "unavailable: migration list returned 403"
+    },
+    {
+      "version": "004",
+      "file": "004_project_requester_verification.sql",
+      "sha256Lf": "5826d741c41fafd8f117d2d7dcf51420c1a6d0894441b39a667784467999eeed",
+      "unchangedFromBaseCommit": true,
+      "remoteHistory": "unavailable: migration list returned 403"
+    },
+    {
+      "version": "005",
+      "file": "005_authenticated_student_project_requester.sql",
+      "sha256Lf": "88fd5ba45e18f93139d5334c35f65c61c1bab2c3a7a22e6e41451b0a7878ab12",
+      "unchangedFromBaseCommit": true,
+      "remoteHistory": "unavailable: migration list returned 403"
+    },
+    {
+      "version": "006",
+      "file": "006_visual_signature_placement.sql",
+      "sha256Lf": "aa6811bde31a2ad5c1b65451f5505f7aeb77d7a70607dbb226b6b80227a7908f",
+      "unchangedFromBaseCommit": true,
+      "remoteHistory": "unavailable: migration list returned 403"
+    },
+    {
+      "version": "007",
+      "file": "007_project_cancellation_metadata.sql",
+      "sha256Lf": "3c0cd8fb559d4aec6e6d691325ded51e3917617ce3befa5bc2a9835c901a4144",
+      "unchangedFromBaseCommit": true,
+      "remoteHistory": "unavailable: migration list returned 403"
+    },
+    {
+      "version": "008",
+      "file": "008_student_workflow_atomic_save.sql",
+      "sha256Lf": "e2b9503006a3dd0728814edc6c2ca4224fbdc3dc1d6359fdbd7d7c2d77323846",
+      "unchangedFromBaseCommit": true,
+      "remoteHistory": "unavailable: migration list returned 403"
+    },
+    {
+      "version": "009",
+      "file": "009_fix_student_workflow_input_safeupdate.sql",
+      "sha256Lf": "6c714df179a2cd9b079ed573c7f02a4e17e3c85ad3ee821a41128e9f2d90cb74",
+      "unchangedFromBaseCommit": true,
+      "remoteHistory": "unavailable: migration list returned 403"
+    },
+    {
+      "version": "010",
+      "file": "010_project_cancellation_rpc.sql",
+      "sha256Lf": "686e78fc1a851bbe15b264cba764c242652de7fdec998d2329f1cfcb96bc1436",
+      "unchangedFromBaseCommit": true,
+      "remoteHistory": "unavailable: migration list returned 403"
+    },
+    {
+      "version": "011",
+      "file": "011_admin_test_project_cleanup.sql",
+      "sha256Lf": "4b1794452c62f4973d4075cdc9c2c50a7e835b5d069a165b658aea4edf5e1783",
+      "unchangedFromBaseCommit": true,
+      "remoteHistory": "unavailable: migration list returned 403"
+    },
+    {
+      "version": "012",
+      "file": "012_generic_ordered_workflow.sql",
+      "sha256Lf": "78d80e3a4ea617d712dd078b5397c04ffb6480aee3809c3460096555eb9879b2",
+      "unchangedFromBaseCommit": true,
+      "remoteHistory": "unavailable: migration list returned 403"
+    },
+    {
+      "version": "013",
+      "file": "013_preserve_student_workflow_steps.sql",
+      "sha256Lf": "bad9531ade3d9beae6fb9c16c9cc6bba5ebfff0e9325f305e48f80a386d61a4f",
+      "unchangedFromBaseCommit": true,
+      "remoteHistory": "unavailable: migration list returned 403"
+    },
+    {
+      "version": "014",
+      "file": "014_preserve_student_workflow_ids.sql",
+      "sha256Lf": "243753a04063b2fade4fd73141838c86e9768db26065667fd5cad124e2ce9f47",
+      "unchangedFromBaseCommit": true,
+      "remoteHistory": "unavailable: migration list returned 403"
+    },
+    {
+      "version": "015",
+      "file": "015_generic_requester_project_ownership.sql",
+      "sha256Lf": "33486bc82f17a9de21c23cf4efead557e318d2198b5aa9bffbced8f4ca561384",
+      "unchangedFromBaseCommit": true,
+      "remoteHistory": "unavailable: migration list returned 403"
+    },
+    {
+      "version": "016",
+      "file": "016_project_advisors_and_closeout.sql",
+      "sha256Lf": "06989bc51d235ca2ca2d4dd2a8392047e175637b52295c5f57fb02f5a825fb7e",
+      "unchangedFromBaseCommit": null,
+      "remoteHistory": "unavailable: migration list returned 403"
+    },
+    {
+      "version": "017",
+      "file": "017_project_opening_deadlines_and_closure.sql",
+      "sha256Lf": "d35391007368dc79bb269862d722ee562b6c6050bd0d3667bd4aa0cfe12037ec",
+      "unchangedFromBaseCommit": null,
+      "remoteHistory": "unavailable: migration list returned 403"
+    }
+  ]
+}
