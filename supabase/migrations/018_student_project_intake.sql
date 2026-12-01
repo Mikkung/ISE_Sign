@@ -264,6 +264,13 @@ begin
       and v.sha256_hash = new.document_sha256_hash and v.file_size > 0) then
     raise exception 'Approval document evidence does not match this project.';
   end if;
+  if v_project.intake_model = 'officer_v1' then
+    insert into public.audit_logs(actor_id, action, entity_type, entity_id, metadata, created_by)
+    values (new.approver_id, 'approval.decision_recorded', 'project', v_project.id,
+      jsonb_build_object('assignmentId', new.assignment_id, 'approvalActionId', new.id,
+        'decision', new.decision, 'previousAssignmentState', v_assignment.status,
+        'documentVersionId', new.document_version_id, 'documentHash', new.document_sha256_hash), new.approver_id);
+  end if;
   return new;
 end;
 $$;

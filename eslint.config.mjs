@@ -9,6 +9,7 @@ export default defineConfig([
     ".next/**",
     "out/**",
     "build/**",
+    "presentation-build/**",
     "next-env.d.ts",
     "tsconfig.tsbuildinfo",
     "**/*-DESKTOP-LS4UT3U.*"

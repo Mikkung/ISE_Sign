@@ -629,17 +629,25 @@ async function ensureCertificate(
   }
 
   const certificateClient = createSupabaseAdminClient() ?? supabase;
-
-  await certificateClient.from("certificates").upsert(
+  const existing = await certificateClient.from("certificates").select("id").eq("project_id", projectId).maybeSingle();
+  if (existing.error) throw new Error(existing.error.message);
+  if (existing.data) return;
+  const { error: certificateError } = await certificateClient.from("certificates").insert(
     {
       project_id: projectId,
       document_version_id: documentVersion.id,
       document_sha256_hash: documentVersion.sha256_hash,
       verification_code: createVerificationCode(projectId, project.completed_at),
       generated_at: project.completed_at
-    },
-    { onConflict: "project_id" }
+    }
   );
+  if (certificateError) {
+    if (certificateError.code === "23505") {
+      const concurrent = await certificateClient.from("certificates").select("id").eq("project_id", projectId).maybeSingle();
+      if (!concurrent.error && concurrent.data) return;
+    }
+    throw new Error("Certificate generation needs officer reconciliation.");
+  }
 }
 
 async function recomputeWorkflowState(
@@ -3101,6 +3109,26 @@ async function createSignedDocumentVersionForApproval(input: {
 
     return result.projectId;
   } catch (error) {
+    // The decision INSERT may have committed before later bookkeeping failed.
+    // Roll back only after a trusted read proves no approval evidence exists.
+    if (approvalRecorded) {
+      console.error("Recorded approval signature follow-up requires reconciliation", { projectId, assignmentId: input.assignmentId });
+      throw new Error("Your approval was recorded, but signature follow-up needs officer reconciliation. Do not submit another decision.");
+    }
+    if (!approvalRecorded) {
+      const evidenceClient = createSupabaseAdminClient();
+      const evidence = evidenceClient ? await evidenceClient.from("approval_actions").select("id")
+        .eq("assignment_id", input.assignmentId).eq("approver_id", input.user.id).maybeSingle() : null;
+      if (!evidence || evidence.error || evidence.data) {
+        console.error("Approval follow-up requires reconciliation", {
+          projectId, assignmentId: input.assignmentId, evidenceRecorded: Boolean(evidence?.data),
+          code: evidence?.error?.code
+        });
+        throw new Error(evidence?.data
+          ? "Your approval was recorded, but follow-up processing needs officer reconciliation. Do not submit another decision."
+          : "The approval outcome could not be confirmed. Document evidence has been retained for officer reconciliation.");
+      }
+    }
     if (!approvalRecorded && signedVersionId) {
       if (officerManaged) {
         const { error: restoreError } = await mutationClient.rpc("set_project_signed_document_active", {
