@@ -1,4 +1,6 @@
 export type UserRole = "student" | "staff" | "approver" | "admin";
+export type IntakeModel = "legacy" | "officer_v1";
+export type InitialReviewStatus = "not_started" | "in_review" | "revision_required" | "passed" | "rejected";
 
 export type ProjectStatus =
   | "draft"
@@ -152,6 +154,15 @@ export interface Project {
   title: string;
   abstract: string;
   status: ProjectStatus;
+  intakeModel?: IntakeModel;
+  initialReviewStatus?: InitialReviewStatus;
+  caseClaimedAt?: string;
+  initialReviewedAt?: string;
+  initialReviewedBy?: string;
+  initialReviewComment?: string;
+  reviewedDocumentVersionId?: string;
+  workflowActivatedAt?: string;
+  intakeRevision?: number;
   projectType: string;
   projectTypeCategory?: string;
   projectTypeCustom?: string;

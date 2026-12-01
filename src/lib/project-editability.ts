@@ -1,4 +1,4 @@
-import type { ProjectStatus, UserRole } from "./types";
+import type { IntakeModel, ProjectStatus, UserRole } from "./types";
 
 export type ProjectEditabilityReason =
   | "editable"
@@ -8,7 +8,9 @@ export type ProjectEditabilityReason =
   | "rejected"
   | "not_owner"
   | "not_authorized"
-  | "inactive_profile";
+  | "inactive_profile"
+  | "intake_in_review"
+  | "officer_managed";
 
 export interface ProjectEditability {
   allowed: boolean;
@@ -24,6 +26,8 @@ export interface ProjectEditabilityInput {
   status: ProjectStatus;
   validApprovalActionCount: number;
   staffCanManage?: boolean;
+  intakeModel?: IntakeModel | null;
+  workflowActivatedAt?: string | null;
 }
 
 const preApprovalEditableStatuses = new Set<ProjectStatus>([
@@ -69,6 +73,10 @@ export function getProjectEditabilityMessage(reason: ProjectEditabilityReason) {
       return "You can edit only your own project.";
     case "not_authorized":
       return "You are not authorized to edit this project.";
+    case "intake_in_review":
+      return "Project edits are available only in your draft or a requested revision before workflow activation.";
+    case "officer_managed":
+      return "The case owner manages this project's approval workflow.";
     case "editable":
       return "Project editing is available.";
   }
@@ -100,6 +108,20 @@ export function getProjectEditability(input: ProjectEditabilityInput): ProjectEd
   }
 
   const isRequesterOwner = input.studentId === input.userId;
+  if (input.intakeModel === "officer_v1") {
+    if (!isRequesterOwner) {
+      const reason = input.role === "student" ? "not_owner" : "not_authorized";
+      return locked(reason, getProjectEditabilityMessage(reason));
+    }
+    if (input.workflowActivatedAt || input.validApprovalActionCount > 0) {
+      return locked("approval_started", getProjectEditabilityMessage("approval_started"));
+    }
+    if (input.status === "draft" || input.status === "revision_required") {
+      return { allowed: true, reason: "editable", message: getProjectEditabilityMessage("editable") };
+    }
+    return locked("intake_in_review", getProjectEditabilityMessage("intake_in_review"));
+  }
+
   const isAuthorizedAdmin = input.role === "admin";
   const isAuthorizedStaff = input.role === "staff" && input.staffCanManage === true;
 
@@ -149,6 +171,10 @@ export function getStudentWorkflowEditability(input: ProjectEditabilityInput): P
 
   if (input.status === "rejected") {
     return locked("rejected", getProjectEditabilityMessage("rejected"));
+  }
+
+  if (input.intakeModel === "officer_v1") {
+    return locked("officer_managed", getProjectEditabilityMessage("officer_managed"));
   }
 
   if (input.studentId !== input.userId) {

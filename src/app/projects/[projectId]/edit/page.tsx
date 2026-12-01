@@ -55,8 +55,10 @@ export default async function EditProjectPage({
     userId: user.id,
     role,
     isActive: profile.is_active !== false,
-    studentId: project.student.id,
-    status: project.status
+    studentId: project.verifiedRequester?.authUserId ?? project.student.id,
+    status: project.status,
+    intakeModel: project.intakeModel,
+    workflowActivatedAt: project.workflowActivatedAt
   });
 
   if (!editability.allowed && ["not_owner", "not_authorized", "inactive_profile"].includes(editability.reason)) {
@@ -69,7 +71,7 @@ export default async function EditProjectPage({
         <h2 className="text-2xl font-semibold text-slate-950">Project editing is locked</h2>
         <section className="rounded border border-amber-200 bg-amber-50 p-5 text-sm text-amber-950">
           <p className="font-semibold">{error ?? editability.message}</p>
-          {editability.reason === "approval_started" ? (
+          {editability.reason === "approval_started" && project.intakeModel !== "officer_v1" ? (
             <p className="mt-2">Changes can be made again if an approver requests a revision.</p>
           ) : null}
           <Link href={`/projects/${project.id}`} className="mt-4 inline-flex rounded border border-amber-300 bg-white px-3 py-2 text-sm font-semibold text-amber-950">

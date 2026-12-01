@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { staffReviewAction } from "@/app/actions/projects";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { getProject } from "@/lib/data";
@@ -12,13 +12,20 @@ export default async function StaffReviewDetailPage({
   params: Promise<{ projectId: string }>;
   searchParams: Promise<{ error?: string; message?: string }>;
 }) {
-  await requirePageRole(["staff", "admin"]);
+  const { profile } = await requirePageRole(["staff", "admin"]);
   const { projectId } = await params;
   const { error, message } = await searchParams;
   const project = await getProject(projectId);
 
   if (!project) {
     notFound();
+  }
+
+  if (project.intakeModel === "officer_v1") {
+    if (profile.role !== "admin" || profile.is_active !== true) {
+      redirect("/unauthorized");
+    }
+    redirect(`/admin/intake/${project.id}`);
   }
 
   return (

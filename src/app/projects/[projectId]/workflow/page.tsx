@@ -15,6 +15,8 @@ import { getStudentWorkflowEditabilityForUser } from "@/lib/project-editability.
 import { defaultStudentWorkflow, type StudentWorkflowStepInput, type WorkflowProfileOption, type WorkflowStepRole } from "@/lib/student-workflow";
 import type { UserRole } from "@/lib/types";
 import { WorkflowSubmitButton } from "./workflow-submit-button";
+import { isOfficerManagedProject } from "@/lib/intake";
+import { IntakeProjectWorkflow } from "@/components/intake-project-workflow";
 
 export default async function ProjectWorkflowPage({
   params,
@@ -69,6 +71,11 @@ export default async function ProjectWorkflowPage({
     }
 
     notFound();
+  }
+
+  if (isOfficerManagedProject(project)) {
+    return <IntakeProjectWorkflow project={project} actorId={user.id} role={role}
+      isActive={profile.is_active === true} supabase={supabase} error={error} message={message} />;
   }
 
   if (project.student.id === user.id) {

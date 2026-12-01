@@ -9,6 +9,7 @@ import { createDocumentHash, createVerificationCode } from "@/lib/certificates";
 import { activitySummaryReportDocumentType, completedDocumentType } from "@/lib/completed-documents";
 import { certificationStatement } from "@/lib/constants";
 import { validateCancellationReason } from "@/lib/project-cancellation";
+import { intakeOperationError } from "@/lib/intake";
 import {
   authorizedCleanupPaths,
   createProjectUploadAuthorization,
@@ -131,6 +132,7 @@ type ApprovalAssignmentRow = {
     status: string;
     certification_required: boolean;
     revision_allowed: boolean;
+    assignee_role?: string;
     project?: {
       code: string | null;
       title: string | null;
@@ -338,6 +340,50 @@ async function assertStaffCanManageProject(
   }
 }
 
+async function projectIntakeModel(supabase: Awaited<ReturnType<typeof requireSupabase>>, projectId: string) {
+  const { data, error } = await supabase.from("projects").select("intake_model").eq("id", projectId).maybeSingle();
+  if (error || !data) throw new Error("Project intake configuration is unavailable. Review the required local migrations.");
+  return data.intake_model as "legacy" | "officer_v1";
+}
+
+async function assertLegacyProjectOperation(supabase: Awaited<ReturnType<typeof requireSupabase>>, projectId: string) {
+  if (await projectIntakeModel(supabase, projectId) === "officer_v1") {
+    redirect(projectUrl(projectId, { error: "Use the assigned officer's Project Intake workspace for this operation." }));
+  }
+}
+
+function documentMutationClient(supabase: Awaited<ReturnType<typeof requireSupabase>>, officerManaged: boolean) {
+  if (!officerManaged) return supabase;
+  const admin = createSupabaseAdminClient();
+  if (!admin) throw new Error("Trusted document processing is not configured.");
+  return admin as Awaited<ReturnType<typeof requireSupabase>>;
+}
+
+async function approvalMutationClient(supabase: Awaited<ReturnType<typeof requireSupabase>>, projectId: string,
+  userId: string, stepRole?: string) {
+  const { data: actor, error } = await supabase.from("profiles").select("role, is_active").eq("id", userId).maybeSingle();
+  if (error || !actor || actor.is_active === false || !["admin", "staff", "approver"].includes(actor.role)) {
+    throw new Error("Your account is not eligible to approve this assignment.");
+  }
+  const officerManaged = await projectIntakeModel(supabase, projectId) === "officer_v1";
+  if (officerManaged && actor.role !== stepRole) throw new Error("Your current role does not match this approval assignment.");
+  return documentMutationClient(supabase, officerManaged);
+}
+
+async function submitCreatedProject(supabase: Awaited<ReturnType<typeof requireSupabase>>, projectId: string, userId: string) {
+  if (await projectIntakeModel(supabase, projectId) === "officer_v1") {
+    const { error } = await supabase.rpc("intake_project_transition", { p_project_id: projectId, p_action: "submit", p_expected_status: "draft" });
+    if (error) throw new Error(intakeOperationError(error));
+    return;
+  }
+  const now = new Date().toISOString();
+  const { error } = await supabase.from("projects").update({ status: "submitted", submitted_at: now, updated_at: now })
+    .eq("id", projectId).eq("status", "draft");
+  if (error) throw new Error(error.message);
+  const result = await ensureDefaultProjectWorkflow({ supabase, projectId, createdBy: userId });
+  if (!result.ok) console.error("Default workflow creation failed", { projectId, message: result.message });
+}
+
 async function requireActiveProjectAdvisor(
   supabase: Awaited<ReturnType<typeof requireSupabase>>,
   advisorId: string
@@ -425,7 +471,8 @@ async function uploadProjectAttachment(input: {
     throw new Error(uploadError.message);
   }
 
-  const { error: versionError } = await input.supabase.from("project_document_versions").insert({
+  const mutationClient = documentMutationClient(input.supabase, await projectIntakeModel(input.supabase, input.projectId) === "officer_v1");
+  const { error: versionError } = await mutationClient.from("project_document_versions").insert({
     document_id: documentId,
     version_number: 1,
     storage_bucket: "project-documents",
@@ -444,6 +491,44 @@ async function uploadProjectAttachment(input: {
   }
 
   return { documentId, sha256Hash, storagePath };
+}
+
+async function replaceDocumentFile(input: {
+  supabase: Awaited<ReturnType<typeof requireSupabase>>;
+  projectId: string; documentId: string; userId: string; file: File;
+  prefix?: string; revisionNote?: string;
+}) {
+  const mimeType = input.file.type || "application/octet-stream";
+  if (input.file.size <= 0 || input.file.size > maxAttachmentBytes
+    || !allowedAttachmentMimeTypes.includes(mimeType as (typeof allowedAttachmentMimeTypes)[number])) {
+    throw new Error("Choose an allowed document of 50 MB or smaller.");
+  }
+  const client = documentMutationClient(input.supabase,
+    await projectIntakeModel(input.supabase, input.projectId) === "officer_v1");
+  const { data: versions, error: versionsError } = await input.supabase.from("project_document_versions")
+    .select("id, version_number, active").eq("document_id", input.documentId)
+    .order("version_number", { ascending: false });
+  if (versionsError) throw new Error(versionsError.message);
+  const versionNumber = (versions?.[0]?.version_number ?? 0) + 1;
+  const previousId = versions?.find((version) => version.active)?.id ?? null;
+  const storagePath = `${input.projectId}/${input.documentId}/v${versionNumber}-${input.prefix ?? ""}${randomUUID()}-${sanitizeFilename(input.file.name)}`;
+  const bytes = Buffer.from(await input.file.arrayBuffer());
+  const sha256Hash = createDocumentHash(bytes);
+  const { error: uploadError } = await client.storage.from("project-documents")
+    .upload(storagePath, bytes, { contentType: mimeType, upsert: false });
+  if (uploadError) throw new Error(uploadError.message);
+  const { data: version, error } = await client.rpc("register_project_document_version", {
+    p_document_id: input.documentId, p_user_id: input.userId,
+    p_expected_active_version_id: previousId,
+    p_file: { storagePath, name: input.file.name, size: input.file.size, type: mimeType,
+      sha256Hash, revisionNote: input.revisionNote ?? null }
+  });
+  if (error) {
+    const cleanup = createSupabaseAdminClient();
+    if (cleanup) await cleanup.storage.from("project-documents").remove([storagePath]);
+    throw new Error(error.code === "40001" ? "Another upload changed this document. Refresh and try again." : error.message);
+  }
+  return { id: String(version.id), versionNumber, sha256Hash };
 }
 
 async function cleanupFailedNewProject(input: {
@@ -799,6 +884,10 @@ async function ensureDefaultProjectWorkflow({
     return { ok: false, message: "Default workflow setup is not configured." };
   }
 
+  if (await projectIntakeModel(admin as Awaited<ReturnType<typeof requireSupabase>>, projectId) === "officer_v1") {
+    return { ok: true, created: false, staffAssignmentCount: 0, facultyAssignmentCount: 0 };
+  }
+
   const { data: existingSteps, error: existingError } = await admin
     .from("workflow_steps")
     .select("id, step_order, status, workflow_assignments(id)")
@@ -1057,6 +1146,14 @@ export async function prepareProjectUploadAction(input: z.infer<typeof directPro
   const uploadAuthorization = createProjectUploadAuthorization({
     userId: user.id, projectId, files: files.map((file) => projectUploadFileSchema.parse(file))
   }, process.env.SUPABASE_SERVICE_ROLE_KEY!);
+  const { error: reservationError } = await admin.rpc("reserve_project_upload", {
+    p_project_id: projectId, p_user_id: user.id,
+    p_files: files.map((file) => projectUploadFileSchema.parse(file))
+  });
+  if (reservationError) {
+    console.error("Project upload reservation failed", { code: reservationError.code });
+    return { ok: false as const, message: directProjectUploadErrorMessage };
+  }
   return { ok: true as const, projectId, files, uploadAuthorization };
 }
 
@@ -1095,17 +1192,23 @@ export async function cleanupPreparedProjectUploadAction(input: { projectId: str
     return { ok: false as const, message: "Saved project documents cannot be removed by upload cleanup." };
   }
 
-  if (scopedPaths.length === 0) {
-    return { ok: true as const };
-  }
+  const { error: claimError } = await admin.rpc("claim_project_upload", {
+    p_project_id: parsed.data.projectId, p_user_id: user.id, p_operation: "cleanup"
+  });
+  if (claimError) return { ok: false as const, message: "This upload is being finalized or has already been processed." };
 
-  const { error } = await admin.storage.from("project-documents").remove(scopedPaths);
+  const { error } = scopedPaths.length
+    ? await admin.storage.from("project-documents").remove(scopedPaths)
+    : { error: null };
+  const { error: completionError } = await admin.rpc("complete_project_upload", {
+    p_project_id: parsed.data.projectId, p_user_id: user.id, p_success: !error
+  });
 
-  if (error) {
+  if (error || completionError) {
     console.error("Prepared project upload cleanup failed", {
       projectId: parsed.data.projectId,
       objectCount: scopedPaths.length,
-      message: error.message
+      message: error?.message ?? completionError?.message
     });
     return { ok: false as const, message: "Prepared upload cleanup failed." };
   }
@@ -1176,6 +1279,10 @@ export async function finalizeProjectUploadAction(input: z.infer<typeof finalize
   const uploadedStoragePaths = parsedInput.data.files.map((file) => file.storagePath);
   const verifiedFiles = [];
   let createdProject = false;
+  const { error: claimError } = await admin.rpc("claim_project_upload", {
+    p_project_id: projectId, p_user_id: user.id, p_operation: "finalize"
+  });
+  if (claimError) return { ok: false as const, message: "This upload has expired, is being processed, or has already been finalized." };
 
   try {
     await requireActiveProjectAdvisor(supabase, payload.advisorId);
@@ -1243,6 +1350,7 @@ export async function finalizeProjectUploadAction(input: z.infer<typeof finalize
     }
 
     createdProject = true;
+    const mutationClient = documentMutationClient(supabase, await projectIntakeModel(supabase, projectId) === "officer_v1");
 
     for (const file of verifiedFiles) {
       const { error: documentError } = await supabase
@@ -1253,7 +1361,7 @@ export async function finalizeProjectUploadAction(input: z.infer<typeof finalize
         throw new Error(documentError.message);
       }
 
-      const { error: versionError } = await supabase.from("project_document_versions").insert({
+      const { error: versionError } = await mutationClient.from("project_document_versions").insert({
         document_id: file.documentId,
         version_number: 1,
         storage_bucket: "project-documents",
@@ -1278,30 +1386,18 @@ export async function finalizeProjectUploadAction(input: z.infer<typeof finalize
     }
 
     if (payload.intent === "submit") {
-      const { error: submitError } = await supabase
-        .from("projects")
-        .update({ status: "submitted", submitted_at: now, updated_at: now })
-        .eq("id", projectId)
-        .eq("status", "draft");
-
-      if (submitError) {
-        throw new Error(submitError.message);
-      }
-
-      const workflowResult = await ensureDefaultProjectWorkflow({ supabase, projectId, createdBy: user.id });
-
-      if (!workflowResult.ok) {
-        console.error("Default workflow creation failed", {
-          projectId,
-          message: workflowResult.message
-        });
-      }
+      await submitCreatedProject(supabase, projectId, user.id);
     }
+    const { error: completionError } = await admin.rpc("complete_project_upload", {
+      p_project_id: projectId, p_user_id: user.id, p_success: true
+    });
+    if (completionError) throw new Error("Upload finalization requires reconciliation.");
   } catch (error) {
     const reason = error instanceof Error ? error.message : "Unknown error";
 
     if (createdProject) await audit(supabase, user.id, "project.create_failed", "project", projectId, { reason });
     await cleanupFailedNewProject({ projectId, storagePaths: uploadedStoragePaths, supabase, userId: user.id, createdProject });
+    await admin.rpc("complete_project_upload", { p_project_id: projectId, p_user_id: user.id, p_success: false });
 
     if (isRequesterIdentityDatabaseError(reason)) {
       return { ok: false as const, message: requesterIdentityErrorMessage };
@@ -1408,24 +1504,7 @@ export async function createProjectAction(formData: FormData) {
     }
 
     if (payload.intent === "submit") {
-      const { error: submitError } = await supabase
-        .from("projects")
-        .update({ status: "submitted", submitted_at: now, updated_at: now })
-        .eq("id", projectId)
-        .eq("status", "draft");
-
-      if (submitError) {
-        throw new Error(submitError.message);
-      }
-
-      const workflowResult = await ensureDefaultProjectWorkflow({ supabase, projectId, createdBy: user.id });
-
-      if (!workflowResult.ok) {
-        console.error("Default workflow creation failed", {
-          projectId,
-          message: workflowResult.message
-        });
-      }
+      await submitCreatedProject(supabase, projectId, user.id);
     }
   } catch (uploadOrSubmitError) {
     const reason = uploadOrSubmitError instanceof Error ? uploadOrSubmitError.message : "Unknown error";
@@ -1460,7 +1539,7 @@ export async function updateProjectAction(projectId: string, formData: FormData)
 
   const { data: project, error: projectError } = await supabase
     .from("projects")
-    .select("id, student_id, requester_id, status, start_date, travel_requirement, opening_deadline, submitted_at")
+    .select("id, student_id, requester_id, status, start_date, travel_requirement, opening_deadline, submitted_at, intake_model, workflow_activated_at")
     .eq("id", projectId)
     .maybeSingle();
 
@@ -1478,7 +1557,9 @@ export async function updateProjectAction(projectId: string, formData: FormData)
     role: profile.role,
     isActive: profile.is_active !== false,
     studentId: ((project.requester_id as string | null) ?? (project.student_id as string)),
-    status: project.status as ProjectStatus
+    status: project.status as ProjectStatus,
+    intakeModel: project.intake_model,
+    workflowActivatedAt: project.workflow_activated_at
   });
 
   if (!editability.allowed) {
@@ -1517,7 +1598,7 @@ export async function updateProjectAction(projectId: string, formData: FormData)
     }));
   }
 
-  const updateClient = createSupabaseAdminClient() ?? supabase;
+  const updateClient = project.intake_model === "officer_v1" ? supabase : createSupabaseAdminClient() ?? supabase;
   const { error } = await updateClient
     .from("projects")
     .update({
@@ -1553,7 +1634,7 @@ export async function uploadDocumentVersionAction(projectId: string, formData: F
 
   const { data: uploadProject, error: uploadProjectError } = await supabase
     .from("projects")
-    .select("id, student_id, requester_id, status")
+    .select("id, student_id, requester_id, status, intake_model, workflow_activated_at")
     .eq("id", projectId)
     .maybeSingle();
 
@@ -1571,7 +1652,9 @@ export async function uploadDocumentVersionAction(projectId: string, formData: F
     role: profile.role,
     isActive: profile.is_active !== false,
     studentId: ((uploadProject.requester_id as string | null) ?? (uploadProject.student_id as string)),
-    status: uploadProject.status as ProjectStatus
+    status: uploadProject.status as ProjectStatus,
+    intakeModel: uploadProject.intake_model,
+    workflowActivatedAt: uploadProject.workflow_activated_at
   });
 
   if (!editability.allowed) {
@@ -1586,8 +1669,6 @@ export async function uploadDocumentVersionAction(projectId: string, formData: F
     throw new Error("A document file is required.");
   }
 
-  const bytes = Buffer.from(await file.arrayBuffer());
-  const sha256Hash = createDocumentHash(bytes);
   const { data: document, error: documentError } = await supabase
     .from("project_documents")
     .select("id")
@@ -1612,51 +1693,9 @@ export async function uploadDocumentVersionAction(projectId: string, formData: F
     }
   }
 
-  const { data: latestVersion, error: latestError } = await supabase
-    .from("project_document_versions")
-    .select("version_number")
-    .eq("document_id", documentId)
-    .order("version_number", { ascending: false })
-    .limit(1)
-    .maybeSingle();
-
-  if (latestError) {
-    throw new Error(latestError.message);
-  }
-
-  const versionNumber = (latestVersion?.version_number ?? 0) + 1;
-  const storagePath = `${projectId}/${documentId}/v${versionNumber}-${randomUUID()}-${sanitizeFilename(file.name)}`;
-  const { error: uploadError } = await supabase.storage
-    .from("project-documents")
-    .upload(storagePath, bytes, {
-      contentType: file.type || "application/octet-stream",
-      upsert: false
-    });
-
-  if (uploadError) {
-    throw new Error(uploadError.message);
-  }
-
-  await supabase.from("project_document_versions").update({ active: false }).eq("document_id", documentId).eq("active", true);
-
-  const { error } = await supabase.from("project_document_versions").insert({
-    document_id: documentId,
-    version_number: versionNumber,
-    storage_bucket: "project-documents",
-    storage_path: storagePath,
-    original_file_name: file.name,
-    mime_type: file.type || "application/octet-stream",
-    file_size: file.size,
-    sha256_hash: sha256Hash,
-    active: true,
-    revision_note: revisionNote,
-    uploaded_by: user.id
+  const { versionNumber, sha256Hash } = await replaceDocumentFile({
+    supabase, projectId, documentId, userId: user.id, file, revisionNote
   });
-
-  if (error) {
-    await supabase.storage.from("project-documents").remove([storagePath]);
-    throw new Error(error.message);
-  }
 
   await audit(supabase, user.id, "document.version_uploaded", "project", projectId, {
     documentId,
@@ -1712,8 +1751,6 @@ export async function uploadCompletedDocumentAction(projectId: string, formData:
     redirect(projectUrl(projectId, { error: "Completed document file type is not allowed." }));
   }
 
-  const bytes = Buffer.from(await file.arrayBuffer());
-  const sha256Hash = createDocumentHash(bytes);
   const { data: existingDocument, error: existingDocumentError } = await supabase
     .from("project_documents")
     .select("id")
@@ -1738,59 +1775,8 @@ export async function uploadCompletedDocumentAction(projectId: string, formData:
     }
   }
 
-  const { data: latestVersion, error: latestVersionError } = await supabase
-    .from("project_document_versions")
-    .select("version_number")
-    .eq("document_id", documentId)
-    .order("version_number", { ascending: false })
-    .limit(1)
-    .maybeSingle();
-
-  if (latestVersionError) {
-    throw new Error(latestVersionError.message);
-  }
-
-  const versionNumber = (latestVersion?.version_number ?? 0) + 1;
-  const storagePath = `${projectId}/${documentId}/completed-v${versionNumber}-${randomUUID()}-${sanitizeFilename(file.name)}`;
-  const { error: uploadError } = await supabase.storage
-    .from("project-documents")
-    .upload(storagePath, bytes, {
-      contentType: mimeType,
-      upsert: false
-    });
-
-  if (uploadError) {
-    throw new Error(uploadError.message);
-  }
-
-  const { data: versionRow, error: versionError } = await supabase
-    .from("project_document_versions")
-    .insert({
-      document_id: documentId,
-      version_number: versionNumber,
-      storage_bucket: "project-documents",
-      storage_path: storagePath,
-      original_file_name: file.name,
-      mime_type: mimeType,
-      file_size: file.size,
-      sha256_hash: sha256Hash,
-      active: true,
-      uploaded_by: user.id
-    })
-    .select("id")
-    .single();
-
-  if (versionError) {
-    await supabase.storage.from("project-documents").remove([storagePath]);
-    throw new Error(versionError.message);
-  }
-
-  await supabase
-    .from("project_document_versions")
-    .update({ active: false })
-    .eq("document_id", documentId)
-    .eq("active", true)
-    .neq("id", versionRow.id);
+  const versionRow = await replaceDocumentFile({ supabase, projectId, documentId, userId: user.id, file, prefix: "completed-" });
+  const { versionNumber, sha256Hash } = versionRow;
 
   await supabase.from("notification_logs").insert({
     recipient_id: project.student_id,
@@ -1974,8 +1960,6 @@ export async function uploadActivitySummaryReportAction(projectId: string, formD
     redirect(projectUrl(projectId, { error: "Activity summary report file type is not allowed." }));
   }
 
-  const bytes = Buffer.from(await file.arrayBuffer());
-  const sha256Hash = createDocumentHash(bytes);
   const { data: existingDocument, error: existingDocumentError } = await supabase
     .from("project_documents")
     .select("id")
@@ -2000,59 +1984,8 @@ export async function uploadActivitySummaryReportAction(projectId: string, formD
     }
   }
 
-  const { data: latestVersion, error: latestVersionError } = await supabase
-    .from("project_document_versions")
-    .select("version_number")
-    .eq("document_id", documentId)
-    .order("version_number", { ascending: false })
-    .limit(1)
-    .maybeSingle();
-
-  if (latestVersionError) {
-    throw new Error(latestVersionError.message);
-  }
-
-  const versionNumber = (latestVersion?.version_number ?? 0) + 1;
-  const storagePath = `${projectId}/${documentId}/summary-report-v${versionNumber}-${randomUUID()}-${sanitizeFilename(file.name)}`;
-  const { error: uploadError } = await supabase.storage
-    .from("project-documents")
-    .upload(storagePath, bytes, {
-      contentType: mimeType,
-      upsert: false
-    });
-
-  if (uploadError) {
-    throw new Error(uploadError.message);
-  }
-
-  const { data: versionRow, error: versionError } = await supabase
-    .from("project_document_versions")
-    .insert({
-      document_id: documentId,
-      version_number: versionNumber,
-      storage_bucket: "project-documents",
-      storage_path: storagePath,
-      original_file_name: file.name,
-      mime_type: mimeType,
-      file_size: file.size,
-      sha256_hash: sha256Hash,
-      active: true,
-      uploaded_by: user.id
-    })
-    .select("id")
-    .single();
-
-  if (versionError) {
-    await supabase.storage.from("project-documents").remove([storagePath]);
-    throw new Error(versionError.message);
-  }
-
-  await supabase
-    .from("project_document_versions")
-    .update({ active: false })
-    .eq("document_id", documentId)
-    .eq("active", true)
-    .neq("id", versionRow.id);
+  const versionRow = await replaceDocumentFile({ supabase, projectId, documentId, userId: user.id, file, prefix: "summary-report-" });
+  const { versionNumber, sha256Hash } = versionRow;
 
   await audit(supabase, user.id, "document.activity_summary_report_uploaded", "project", projectId, {
     documentId,
@@ -2083,7 +2016,7 @@ export async function submitProjectAction(projectId: string) {
 
   const { data: project, error: projectError } = await supabase
     .from("projects")
-    .select("id, student_id, requester_id, status, submitted_at, advisor_id, start_date, travel_requirement, opening_deadline")
+    .select("id, student_id, requester_id, status, submitted_at, advisor_id, start_date, travel_requirement, opening_deadline, intake_model")
     .eq("id", projectId)
     .maybeSingle();
 
@@ -2096,6 +2029,18 @@ export async function submitProjectAction(projectId: string) {
 
   if (!project || requesterOwnerId !== user.id) {
     redirect(projectDocumentsUrl(projectId, { error: "You can only submit your own project." }));
+  }
+
+  if (project.intake_model === "officer_v1") {
+    const { error } = await supabase.rpc("intake_project_transition", {
+      p_project_id: projectId, p_action: "submit", p_expected_status: project.status
+    });
+    if (error) redirect(projectDocumentsUrl(projectId, { error: intakeOperationError(error) }));
+    revalidatePath(`/projects/${projectId}`);
+    revalidatePath(`/projects/${projectId}/documents`);
+    revalidatePath("/projects");
+    revalidatePath("/admin/intake");
+    return;
   }
 
   if (!project.advisor_id) {
@@ -2283,7 +2228,7 @@ export async function saveStudentWorkflowAction(projectId: string, formData: For
 
   const { data: project, error: projectError } = await admin
     .from("projects")
-    .select("id, status, student_id, requester_id")
+    .select("id, status, student_id, requester_id, intake_model")
     .eq("id", projectId)
     .maybeSingle();
 
@@ -2292,6 +2237,10 @@ export async function saveStudentWorkflowAction(projectId: string, formData: For
   }
 
   const workflowOwnerId = (project?.requester_id as string | null) ?? (project?.student_id as string | null);
+
+  if (project?.intake_model === "officer_v1") {
+    redirect(studentWorkflowUrl(projectId, { error: "Only the assigned intake officer can configure this workflow." }));
+  }
 
   if (!project || workflowOwnerId !== user.id) {
     redirect(studentWorkflowUrl(projectId, { error: "You can edit only your own project workflow." }));
@@ -2424,6 +2373,7 @@ export async function staffReviewAction(projectId: string, formData: FormData) {
   const { user, profile } = await getCurrentProfile(supabase);
   requireRole(profile.role, ["staff", "admin"]);
   await assertStaffCanManageProject(supabase, projectId);
+  await assertLegacyProjectOperation(supabase, projectId);
 
   const intent = z.enum(["start_review", "comment", "revision", "reject", "complete", "finalize"]).parse(formData.get("intent"));
   const sharedComment = z.string().trim().optional().parse(formData.get("sharedComment") || undefined);
@@ -2551,6 +2501,7 @@ export async function addWorkflowStepAction(projectId: string, formData: FormDat
   const supabase = await requireSupabase();
   const { user } = await getCurrentProfile(supabase);
   await assertStaffCanManageProject(supabase, projectId);
+  await assertLegacyProjectOperation(supabase, projectId);
 
   if (payload.completionRule === "minimum" && !payload.minimumApprovals) {
     redirect(workflowUrl(projectId, { error: "Minimum approval rule requires a threshold." }));
@@ -2668,6 +2619,7 @@ export async function addApproverToStepAction(projectId: string, stepId: string,
   const supabase = await requireSupabase();
   const { user } = await getCurrentProfile(supabase);
   await assertStaffCanManageProject(supabase, projectId);
+  await assertLegacyProjectOperation(supabase, projectId);
 
   const approverId = uuidSchema.parse(formData.get("approverId"));
   const reason = z.string().trim().optional().parse(formData.get("reason") || undefined);
@@ -2744,6 +2696,7 @@ export async function activateWorkflowAction(projectId: string) {
   const supabase = await requireSupabase();
   const { user } = await getCurrentProfile(supabase);
   await assertStaffCanManageProject(supabase, projectId);
+  await assertLegacyProjectOperation(supabase, projectId);
 
   const { data: steps, error } = await supabase
     .from("workflow_steps")
@@ -2851,7 +2804,7 @@ async function createSignedDocumentVersionForApproval(input: {
 
   const { data: assignmentRow, error: assignmentError } = await input.supabase
     .from("workflow_assignments")
-    .select("id, status, approver_id, workflow_step_id, step:workflow_steps!workflow_assignments_workflow_step_id_fkey(id, project_id, name, status, certification_required, project:projects!workflow_steps_project_id_fkey(code, title, status))")
+    .select("id, status, approver_id, workflow_step_id, step:workflow_steps!workflow_assignments_workflow_step_id_fkey(id, project_id, name, status, assignee_role, certification_required, project:projects!workflow_steps_project_id_fkey(code, title, status))")
     .eq("id", input.assignmentId)
     .maybeSingle();
   const assignment = assignmentRow as ApprovalAssignmentRow | null;
@@ -2877,6 +2830,8 @@ async function createSignedDocumentVersionForApproval(input: {
   }
 
   const projectId = assignment.step.project_id;
+  const officerManaged = await projectIntakeModel(input.supabase, projectId) === "officer_v1";
+  const mutationClient = await approvalMutationClient(input.supabase, projectId, input.user.id, assignment.step.assignee_role);
   const sourceVersion = await getLatestActiveDocumentVersion(input.supabase, projectId);
 
   if (!sourceVersion) {
@@ -2949,6 +2904,9 @@ async function createSignedDocumentVersionForApproval(input: {
   }
 
   const sourceBytes = Buffer.from(await sourceDownload.arrayBuffer());
+  if (createDocumentHash(sourceBytes) !== sourceVersion.sha256_hash) {
+    throw new Error("The stored document does not match its recorded SHA-256 hash. Signing is blocked.");
+  }
   const pageCount = await getPdfPageCount(sourceBytes);
   const { data: existingStamps, error: existingStampsError } = await input.supabase
     .from("approval_signature_stamps")
@@ -3000,7 +2958,7 @@ async function createSignedDocumentVersionForApproval(input: {
 
   const nextVersionNumber = ((versions?.[0]?.version_number as number | undefined) ?? sourceVersion.version_number) + 1;
   const signedStoragePath = `${projectId}/${sourceVersion.document_id}/v${nextVersionNumber}-${randomUUID()}-signed.pdf`;
-  const { error: signedUploadError } = await input.supabase.storage
+  const { error: signedUploadError } = await mutationClient.storage
     .from(sourceVersion.storage_bucket)
     .upload(signedStoragePath, stamped.bytes, {
       contentType: "application/pdf",
@@ -3015,7 +2973,7 @@ async function createSignedDocumentVersionForApproval(input: {
   let approvalRecorded = false;
 
   try {
-    const { data: signedVersion, error: signedVersionError } = await input.supabase
+    const { data: signedVersion, error: signedVersionError } = await mutationClient
       .from("project_document_versions")
       .insert({
         document_id: sourceVersion.document_id,
@@ -3026,6 +2984,7 @@ async function createSignedDocumentVersionForApproval(input: {
         file_size: stamped.bytes.length,
         mime_type: "application/pdf",
         uploaded_by: input.user.id,
+        ...(officerManaged ? { signing_assignment_id: input.assignmentId } : {}),
         active: false,
         sha256_hash: stamped.sha256Hash,
         revision_note: `Signed during ${assignment.step.name}`
@@ -3040,23 +2999,30 @@ async function createSignedDocumentVersionForApproval(input: {
 
     signedVersionId = signedVersion.id as string;
 
-    const { error: deactivateError } = await input.supabase
-      .from("project_document_versions")
-      .update({ active: false })
-      .eq("id", sourceVersion.id);
+    if (officerManaged) {
+      const { error } = await mutationClient.rpc("set_project_signed_document_active", {
+        p_signed_version_id: signedVersionId, p_user_id: input.user.id, p_restore_source: false
+      });
+      if (error) throw new Error(error.message);
+    } else {
+      const { error: deactivateError } = await mutationClient
+        .from("project_document_versions")
+        .update({ active: false })
+        .eq("id", sourceVersion.id);
 
-    if (deactivateError) {
-      throw new Error(deactivateError.message);
-    }
+      if (deactivateError) {
+        throw new Error(deactivateError.message);
+      }
 
-    const { error: activateError } = await input.supabase
-      .from("project_document_versions")
-      .update({ active: true })
-      .eq("id", signedVersionId);
+      const { error: activateError } = await mutationClient
+        .from("project_document_versions")
+        .update({ active: true })
+        .eq("id", signedVersionId);
 
-    if (activateError) {
-      await input.supabase.from("project_document_versions").update({ active: true }).eq("id", sourceVersion.id);
-      throw new Error(activateError.message);
+      if (activateError) {
+        await mutationClient.from("project_document_versions").update({ active: true }).eq("id", sourceVersion.id);
+        throw new Error(activateError.message);
+      }
     }
 
     const result = await recordApprovalDecision({
@@ -3136,9 +3102,21 @@ async function createSignedDocumentVersionForApproval(input: {
     return result.projectId;
   } catch (error) {
     if (!approvalRecorded && signedVersionId) {
-      await input.supabase.from("project_document_versions").update({ active: false }).eq("id", signedVersionId);
-      await input.supabase.from("project_document_versions").update({ active: true }).eq("id", sourceVersion.id);
-      await input.supabase.storage.from(sourceVersion.storage_bucket).remove([signedStoragePath]);
+      if (officerManaged) {
+        const { error: restoreError } = await mutationClient.rpc("set_project_signed_document_active", {
+          p_signed_version_id: signedVersionId, p_user_id: input.user.id, p_restore_source: true
+        });
+        if (restoreError) {
+          console.error("Signed document restoration requires reconciliation", {
+            projectId, signedVersionId, code: restoreError.code
+          });
+          throw new Error("Signing did not complete and document state requires officer reconciliation.");
+        }
+      } else {
+        await mutationClient.from("project_document_versions").update({ active: false }).eq("id", signedVersionId);
+        await mutationClient.from("project_document_versions").update({ active: true }).eq("id", sourceVersion.id);
+        await input.supabase.storage.from(sourceVersion.storage_bucket).remove([signedStoragePath]);
+      }
     }
     if (!approvalRecorded && !signedVersionId) {
       await input.supabase.storage.from(sourceVersion.storage_bucket).remove([signedStoragePath]);
@@ -3166,7 +3144,7 @@ async function recordApprovalDecision(input: {
 }) {
   const { data: assignmentRow, error: assignmentError } = await input.supabase
     .from("workflow_assignments")
-    .select("id, status, approver_id, workflow_step_id, step:workflow_steps!workflow_assignments_workflow_step_id_fkey(id, project_id, name, status, certification_required, revision_allowed)")
+    .select("id, status, approver_id, workflow_step_id, step:workflow_steps!workflow_assignments_workflow_step_id_fkey(id, project_id, name, status, assignee_role, certification_required, revision_allowed)")
     .eq("id", input.assignmentId)
     .maybeSingle();
   const assignment = assignmentRow as ApprovalAssignmentRow | null;
@@ -3200,6 +3178,7 @@ async function recordApprovalDecision(input: {
   }
 
   const projectId = assignment.step.project_id as string;
+  const mutationClient = await approvalMutationClient(input.supabase, projectId, input.user.id, assignment.step.assignee_role);
   const { data: decisionProject, error: decisionProjectError } = await input.supabase
     .from("projects")
     .select("status, student_id, requester_id")
@@ -3241,7 +3220,7 @@ async function recordApprovalDecision(input: {
   const ipAddress = headerStore.get("x-forwarded-for")?.split(",")[0]?.trim() || headerStore.get("x-real-ip");
   const userAgent = headerStore.get("user-agent");
 
-  const { data: approvalAction, error } = await input.supabase.from("approval_actions").insert({
+  const { data: approvalAction, error } = await mutationClient.from("approval_actions").insert({
     assignment_id: input.assignmentId,
     project_id: projectId,
     workflow_step_id: assignment.workflow_step_id,
@@ -3267,7 +3246,7 @@ async function recordApprovalDecision(input: {
   const assignmentStatus =
     input.decision === "approved" ? "approved" : input.decision === "rejected" ? "rejected" : "revision_requested";
 
-  const { error: updateError } = await input.supabase
+  const { error: updateError } = await mutationClient
     .from("workflow_assignments")
     .update({ status: assignmentStatus, completed_at: now })
     .eq("id", input.assignmentId);

@@ -41,8 +41,10 @@ export default async function ProjectDocumentsPage({
         userId: user.id,
         role,
         isActive: profile.is_active !== false,
-        studentId: project.student.id,
-        status: project.status
+        studentId: project.verifiedRequester?.authUserId ?? project.student.id,
+        status: project.status,
+        intakeModel: project.intakeModel,
+        workflowActivatedAt: project.workflowActivatedAt
       })
     : null;
   const completedDocument = getCompletedDocument(project);
@@ -62,7 +64,7 @@ export default async function ProjectDocumentsPage({
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 className="text-2xl font-semibold text-slate-950">Documents and versions</h2>
-          <p className="mt-1 text-sm text-slate-500">Each upload creates a retained version with a SHA-256 hash.</p>
+          <p className="mt-1 break-words text-sm text-slate-500">{project.code} - {project.title}</p>
         </div>
         {editability?.allowed && ["draft", "revision_required"].includes(project.status) ? (
           <form action={submitProjectAction.bind(null, project.id)}>
@@ -167,7 +169,7 @@ function DocumentCard({
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h4 className="font-semibold text-slate-950">{document.documentType}</h4>
-          <p className="mt-1 text-sm text-slate-500">
+          <p className="mt-1 break-all text-sm text-slate-500">
             Active version {document.latestVersion.versionNumber} · SHA-256 {document.latestVersion.sha256Hash}
           </p>
         </div>
@@ -182,7 +184,7 @@ function DocumentCard({
         <ol className="mt-4 space-y-2 text-sm">
           {document.versions.map((version) => (
             <li key={version.id} className="flex flex-wrap items-center justify-between gap-3 rounded border border-slate-100 px-3 py-2">
-              <span>
+              <span className="min-w-0 break-words">
                 v{version.versionNumber} {version.originalFileName} {version.active ? "(active)" : ""}
               </span>
               <Link href={`/api/documents/${version.id}/download`} className="font-semibold text-ise-maroon">

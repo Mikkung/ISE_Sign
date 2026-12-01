@@ -8,12 +8,14 @@ const mocked = vi.hoisted(() => {
     role: "staff",
     existingProject: false,
     registeredVersion: false,
-    lookupError: false
+    lookupError: false,
+    reservationConflict: false
   };
   const remove = vi.fn(async () => ({ data: [], error: null }));
   const download = vi.fn();
   const insert = vi.fn();
   const deleteProject = vi.fn();
+  const rpc = vi.fn(async () => ({ data: {}, error: state.reservationConflict ? { code: "40001" } : null }));
   const adminFrom = vi.fn((table: string) => {
     const query = {
       select: () => query, eq: () => query, in: () => query,
@@ -37,12 +39,12 @@ const mocked = vi.hoisted(() => {
       return query;
     }
   };
-  return { state, remove, download, insert, deleteProject, adminFrom, supabase };
+  return { state, remove, download, insert, deleteProject, adminFrom, supabase, rpc };
 });
 
 vi.mock("@/lib/supabase/server", () => ({ createSupabaseServerClient: async () => mocked.supabase }));
 vi.mock("@/lib/supabase/admin", () => ({
-  createSupabaseAdminClient: () => ({ from: mocked.adminFrom, storage: { from: () => ({ remove: mocked.remove, download: mocked.download }) } })
+  createSupabaseAdminClient: () => ({ from: mocked.adminFrom, rpc: mocked.rpc, storage: { from: () => ({ remove: mocked.remove, download: mocked.download }) } })
 }));
 vi.mock("@/lib/student-directory", () => ({ getAuthenticatedRequesterIdentity: async () => ({
   authUserId: mocked.state.userId, role: "staff", requesterType: "staff", email: "runtime@example.invalid"
@@ -78,7 +80,7 @@ function finalize(changes = {}) {
 beforeEach(() => {
   vi.clearAllMocks();
   vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", secret);
-  Object.assign(mocked.state, { userId, active: true, role: "staff", existingProject: false, registeredVersion: false, lookupError: false });
+  Object.assign(mocked.state, { userId, active: true, role: "staff", existingProject: false, registeredVersion: false, lookupError: false, reservationConflict: false });
 });
 afterEach(() => vi.unstubAllEnvs());
 
@@ -95,6 +97,19 @@ describe("upload Server Action authorization", () => {
   it("removes only an authorized incomplete upload for its original user", async () => {
     expect(await cleanup()).toEqual({ ok: true });
     expect(mocked.remove).toHaveBeenCalledWith([file.storagePath]);
+    expect(mocked.rpc).toHaveBeenNthCalledWith(1, "claim_project_upload", { p_project_id: projectId, p_user_id: userId, p_operation: "cleanup" });
+    expect(mocked.rpc).toHaveBeenNthCalledWith(2, "complete_project_upload", { p_project_id: projectId, p_user_id: userId, p_success: true });
+  });
+  it("does not delete objects when a finalizer owns the reservation", async () => {
+    mocked.state.reservationConflict = true;
+    expect((await cleanup()).ok).toBe(false);
+    expect(mocked.remove).not.toHaveBeenCalled();
+  });
+  it("rejects finalization before downloading when the reservation cannot be claimed", async () => {
+    mocked.state.reservationConflict = true;
+    expect((await finalize()).ok).toBe(false);
+    expect(mocked.download).not.toHaveBeenCalled();
+    expect(mocked.insert).not.toHaveBeenCalled();
   });
   it("denies cross-user cleanup even when the storage path is known", async () => {
     mocked.state.userId = documentId;

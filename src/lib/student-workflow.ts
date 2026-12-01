@@ -1,4 +1,4 @@
-import type { CompletionRule, UserRole, WorkflowAssignmentMode, WorkflowAssigneeRole } from "./types";
+import type { CompletionRule, StepMode, UserRole, WorkflowAssignmentMode, WorkflowAssigneeRole } from "./types";
 
 export type WorkflowStepRole = WorkflowAssigneeRole;
 export type WorkflowSelectionMode = WorkflowAssignmentMode;
@@ -13,6 +13,8 @@ export interface WorkflowProfileOption {
 
 export interface StudentWorkflowStepInput {
   id?: string;
+  // Persisted metadata; execution orders steps, not assignees within a step.
+  mode?: StepMode;
   name: string;
   role: WorkflowStepRole;
   selectionMode: WorkflowSelectionMode;
@@ -24,6 +26,7 @@ export interface StudentWorkflowStepInput {
 }
 
 export interface ResolvedStudentWorkflowStep {
+  mode?: StepMode;
   name: string;
   role: WorkflowStepRole;
   assignmentMode: WorkflowSelectionMode;
@@ -61,6 +64,10 @@ export function validateStudentWorkflow(input: {
   const resolved: ResolvedStudentWorkflowStep[] = [];
 
   for (const [index, step] of input.steps.entries()) {
+    if (step.mode !== undefined && step.mode !== "sequential" && step.mode !== "parallel") {
+      return { ok: false as const, message: `Step ${index + 1} has an invalid mode.` };
+    }
+
     if (!["staff", "approver", "admin"].includes(step.role)) {
       return { ok: false as const, message: `Step ${index + 1} has an invalid approver role.` };
     }
@@ -95,6 +102,7 @@ export function validateStudentWorkflow(input: {
     }
 
     resolved.push({
+      ...(step.mode === undefined ? {} : { mode: step.mode }),
       name: step.name.trim(),
       role: step.role,
       assignmentMode: step.selectionMode,
@@ -132,4 +140,17 @@ export function defaultStudentWorkflow(): StudentWorkflowStepInput[] {
       dueAt: null
     }
   ];
+}
+
+export function newStudentWorkflowStep(): StudentWorkflowStepInput {
+  return {
+    name: "Approval Step",
+    role: "staff",
+    selectionMode: "any_active_role",
+    approverIds: [],
+    completionRule: "any",
+    minimumApprovals: null,
+    requiresSignature: false,
+    dueAt: null
+  };
 }

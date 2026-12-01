@@ -1,6 +1,7 @@
 import {
   Bell,
   ClipboardCheck,
+  ClipboardList,
   FileClock,
   FileText,
   LayoutDashboard,
@@ -15,6 +16,7 @@ import type { ReactNode } from "react";
 import { logoutAction } from "@/app/actions/auth";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import type { UserRole } from "@/lib/types";
+import { isIntakeOfficer } from "@/lib/intake";
 
 const navItems: Array<{
   href: string;
@@ -22,9 +24,11 @@ const navItems: Array<{
   icon: typeof LayoutDashboard;
   roles: UserRole[];
   requiresTestDataTools?: boolean;
+  requiresIntakeOfficer?: boolean;
 }> = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard, roles: ["student", "staff", "approver", "admin"] },
   { href: "/projects", label: "Projects", icon: FileText, roles: ["student", "staff", "approver", "admin"] },
+  { href: "/admin/intake", label: "Project Intake", icon: ClipboardList, roles: ["admin"], requiresIntakeOfficer: true },
   { href: "/staff/review", label: "Staff Review", icon: ClipboardCheck, roles: ["staff", "admin"] },
   { href: "/approvals", label: "Approvals", icon: ShieldCheck, roles: ["approver", "staff", "admin"] },
   { href: "/notifications", label: "Notifications", icon: Bell, roles: ["student", "staff", "approver", "admin"] },
@@ -46,12 +50,13 @@ export async function AppShell({ children }: { children: ReactNode }) {
 
   const { data: profile } = await supabase
     .from("profiles")
-    .select("display_name, email, role")
+    .select("display_name, email, role, is_active")
     .eq("id", user.id)
     .maybeSingle();
   const role = (profile?.role as UserRole | undefined) ?? "student";
   const visibleItems = navItems.filter((item) =>
-    item.roles.includes(role) && (!item.requiresTestDataTools || process.env.ENABLE_TEST_DATA_TOOLS === "true")
+    item.roles.includes(role) && (!item.requiresTestDataTools || process.env.ENABLE_TEST_DATA_TOOLS === "true") &&
+    (!item.requiresIntakeOfficer || isIntakeOfficer(role, profile?.is_active))
   );
 
   return (
@@ -92,6 +97,7 @@ export async function AppShell({ children }: { children: ReactNode }) {
               <p className="text-xs font-medium uppercase tracking-wide text-ise-maroon">Internal System</p>
               <p className="text-sm text-slate-500">Track, review, approve, and certify project requests.</p>
             </div>
+            {isIntakeOfficer(role, profile?.is_active) && <Link href="/admin/intake" className="inline-flex items-center gap-2 text-sm font-semibold text-ise-maroon lg:hidden"><ClipboardList aria-hidden="true" className="h-4 w-4" />Project Intake</Link>}
             <Link
               href="/projects/new"
               className="inline-flex items-center rounded bg-ise-maroon px-3 py-2 text-sm font-semibold text-white hover:bg-ise-maroonDark"

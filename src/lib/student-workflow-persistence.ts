@@ -1,8 +1,9 @@
-import type { CompletionRule } from "./types";
+import type { CompletionRule, StepMode } from "./types";
 import type { ResolvedStudentWorkflowStep, StudentWorkflowStepInput, WorkflowSelectionMode, WorkflowStepRole } from "./student-workflow";
 
 export interface ExistingStudentWorkflowStep {
   id: string;
+  mode?: StepMode;
   name: string;
   step_order: number;
   completion_rule: CompletionRule;
@@ -16,6 +17,7 @@ export interface ExistingStudentWorkflowStep {
 
 export interface StudentWorkflowRpcStep {
   id: string | null;
+  mode?: StepMode;
   name: string;
   role: WorkflowStepRole;
   assignmentMode: WorkflowSelectionMode;
@@ -34,6 +36,7 @@ export function buildStudentWorkflowRpcSteps(
 ): StudentWorkflowRpcStep[] {
   return resolvedSteps.map((step, index) => ({
     id: submittedSteps[index]?.id ?? null,
+    ...((step.mode ?? submittedSteps[index]?.mode) === undefined ? {} : { mode: step.mode ?? submittedSteps[index]?.mode }),
     name: step.name,
     role: step.role,
     assignmentMode: step.assignmentMode,
@@ -82,8 +85,13 @@ export function summarizeStudentWorkflow(steps: ExistingStudentWorkflowStep[]) {
       id: step.id,
       name: step.name,
       order: step.step_order,
+      mode: step.mode ?? "parallel",
+      role: step.assignee_role ?? (step.certification_required ? "approver" : "staff"),
+      assignmentMode: step.assignment_mode ?? "specific_users",
       completionRule: step.completion_rule,
       minimumApprovals: step.minimum_approvals,
+      requiresSignature: step.certification_required,
+      dueAt: step.due_at ?? null,
       approverIds: [...(step.workflow_assignments ?? []).map((assignment) => assignment.approver_id)].sort()
     }));
 }
@@ -108,6 +116,7 @@ export function simulateSignerOnlyWorkflowSave(
       id: existing.id,
       step_order: existing.step_order,
       name: requested.name,
+      mode: requested.mode ?? existing.mode ?? "parallel",
       completion_rule: requested.completionRule,
       minimum_approvals: requested.completionRule === "minimum" ? requested.minimumApprovals : null,
       assignee_role: requested.role,

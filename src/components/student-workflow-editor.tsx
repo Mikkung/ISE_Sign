@@ -3,7 +3,7 @@
 import type { FormEvent } from "react";
 import { useMemo, useState } from "react";
 import { useFormStatus } from "react-dom";
-import { defaultStudentWorkflow, labelForWorkflowRole, validateStudentWorkflow, type StudentWorkflowStepInput, type WorkflowProfileOption, type WorkflowStepRole } from "@/lib/student-workflow";
+import { defaultStudentWorkflow, labelForWorkflowRole, newStudentWorkflowStep, validateStudentWorkflow, type StudentWorkflowStepInput, type WorkflowProfileOption, type WorkflowStepRole } from "@/lib/student-workflow";
 
 function SaveWorkflowButton({ locked }: { locked: boolean }) {
   const { pending } = useFormStatus();
@@ -29,15 +29,23 @@ export function StudentWorkflowEditor({
   initialSteps,
   profiles,
   locked,
-  lockReason
+  lockReason,
+  officerManaged = false,
+  showRestoreDefault = !officerManaged,
+  showModeControl = false
 }: {
   action: (formData: FormData) => void;
   initialSteps: StudentWorkflowStepInput[];
   profiles: WorkflowProfileOption[];
   locked: boolean;
   lockReason?: string;
+  officerManaged?: boolean;
+  showRestoreDefault?: boolean;
+  showModeControl?: boolean;
 }) {
-  const [steps, setSteps] = useState<StudentWorkflowStepInput[]>(initialSteps.length > 0 ? initialSteps : defaultStudentWorkflow());
+  const [steps, setSteps] = useState<StudentWorkflowStepInput[]>(
+    initialSteps.length > 0 ? initialSteps : officerManaged ? [newStudentWorkflowStep()] : defaultStudentWorkflow()
+  );
   const [intent, setIntent] = useState("");
   const [clientError, setClientError] = useState<string | null>(null);
   const workflowJson = useMemo(() => JSON.stringify(steps), [steps]);
@@ -57,16 +65,7 @@ export function StudentWorkflowEditor({
     setClientError(null);
     setSteps((current) => [
       ...current,
-      {
-        name: "Approval Step",
-        role: "staff",
-        selectionMode: "any_active_role",
-        approverIds: [],
-        completionRule: "any",
-        minimumApprovals: null,
-        requiresSignature: false,
-        dueAt: null
-      }
+      newStudentWorkflowStep()
     ]);
   }
 
@@ -129,9 +128,11 @@ export function StudentWorkflowEditor({
           <button type="button" disabled={locked} onClick={addStep} className="rounded border border-slate-300 px-3 py-2 text-sm font-semibold disabled:opacity-50">
             Add Approval Step
           </button>
-          <button type="button" disabled={locked} onClick={restoreDefault} className="rounded border border-slate-300 px-3 py-2 text-sm font-semibold disabled:opacity-50">
-            Restore Default Workflow
-          </button>
+          {showRestoreDefault ? (
+            <button type="button" disabled={locked} onClick={restoreDefault} className="rounded border border-slate-300 px-3 py-2 text-sm font-semibold disabled:opacity-50">
+              Restore Default Workflow
+            </button>
+          ) : null}
         </div>
 
         <div className="space-y-3">
@@ -215,6 +216,20 @@ export function StudentWorkflowEditor({
                       <option value="minimum">Minimum number</option>
                     </select>
                   </label>
+                  {showModeControl ? (
+                    <label className="space-y-1 text-sm">
+                      <span className="font-medium text-slate-700">Step mode</span>
+                      <select
+                        disabled={locked}
+                        value={step.mode ?? "parallel"}
+                        onChange={(event) => updateStep(index, { mode: event.target.value as StudentWorkflowStepInput["mode"] })}
+                        className="w-full rounded border border-slate-300 px-3 py-2"
+                      >
+                        <option value="parallel">Parallel</option>
+                        <option value="sequential">Sequential</option>
+                      </select>
+                    </label>
+                  ) : null}
                   <label className="space-y-1 text-sm">
                     <span className="font-medium text-slate-700">Signature Required</span>
                     <select

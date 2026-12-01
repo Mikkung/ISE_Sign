@@ -45,14 +45,19 @@ export default async function ProjectDetailPage({
     ? await supabase.from("profiles").select("role, is_active").eq("id", user.id).maybeSingle()
     : { data: null };
   const role = profile?.role as UserRole | undefined;
+  const ownerId = project.verifiedRequester?.authUserId ?? project.student.id;
+  const isIntake = project.intakeModel === "officer_v1";
+  const isActiveOfficer = role === "admin" && profile?.is_active === true;
   const editability = user && profile && role
     ? await getProjectEditabilityForUser(supabase!, {
         projectId: project.id,
         userId: user.id,
         role,
         isActive: profile.is_active !== false,
-        studentId: project.student.id,
-        status: project.status
+        studentId: ownerId,
+        status: project.status,
+        intakeModel: project.intakeModel,
+        workflowActivatedAt: project.workflowActivatedAt
       })
     : null;
   const { data: canManageProject } = supabase && user && ["staff", "admin"].includes(role ?? "")
@@ -64,11 +69,13 @@ export default async function ProjectDetailPage({
   const canCancel =
     Boolean(profile?.is_active !== false) &&
     cancellableProjectStatuses.includes(project.status) &&
-    (role === "admin" || project.student.id === user?.id);
+    (role === "admin" || ownerId === user?.id);
   const completedDocument = getCompletedDocument(project);
   const activitySummaryReport = getActivitySummaryReport(project);
-  const ownerId = project.verifiedRequester?.authUserId ?? project.student.id;
-  const canUploadCompletedDocument = project.status === "completed" && profile?.is_active !== false && canManageProject === true;
+  const canSubmit = ["draft", "revision_required"].includes(project.status) &&
+    (!isIntake || (ownerId === user?.id && editability?.allowed === true));
+  const intakeStage = project.workflowActivatedAt ? 3 : project.initialReviewStatus === "passed" ? 2 : project.submittedAt ? 1 : 0;
+  const canUploadCompletedDocument = project.status === "completed" && !project.closure && profile?.is_active !== false && canManageProject === true;
   const canUploadActivitySummaryReport = project.status === "completed" && !project.closure && profile?.is_active !== false && ownerId === user?.id;
   const closureBlockedReason = getProjectClosureError({
     approvalCompleted: project.status === "completed", endDate: project.endDate, deadline: project.closureDeadline,
@@ -94,7 +101,37 @@ export default async function ProjectDetailPage({
         </div>
         <StatusBadge status={project.status} />
       </div>
-      <ApprovalStatusCard project={project} viewerRole={role} />
+      {isIntake ? (
+        <section className="space-y-4 border-y border-slate-200 py-4">
+          <h3 className="font-semibold text-slate-950">Project Intake</h3>
+          <dl className="grid gap-4 text-sm sm:grid-cols-3">
+            <div className="min-w-0">
+              <dt className="text-slate-500">Case owner</dt>
+              <dd className="break-words font-medium text-slate-900">{project.assignedStaff?.displayName ?? "Unassigned"}</dd>
+            </div>
+            <div>
+              <dt className="text-slate-500">Initial review</dt>
+              <dd className="font-medium capitalize text-slate-900">{project.initialReviewStatus?.replace(/_/g, " ") ?? "Not started"}</dd>
+            </div>
+            <div>
+              <dt className="text-slate-500">Workflow activation</dt>
+              <dd className="font-medium text-slate-900">{project.workflowActivatedAt
+                ? new Date(project.workflowActivatedAt).toLocaleString("en-GB", { timeZone: "Asia/Bangkok" })
+                : project.workflow.length ? "Awaiting activation" : "Not configured"}</dd>
+            </div>
+          </dl>
+          <ol aria-label="Intake progress" className="grid gap-2 text-sm sm:grid-cols-4">
+            {["Submission", "Initial review", "Workflow configuration", "Approval"].map((stage, index) => (
+              <li key={stage} aria-current={index === intakeStage ? "step" : undefined}
+                className={`border-t-2 pt-2 ${index <= intakeStage ? "border-ise-maroon font-medium text-slate-900" : "border-slate-200 text-slate-500"}`}>
+                {index + 1}. {stage}
+              </li>
+            ))}
+          </ol>
+          {project.initialReviewComment ? <p className="break-words text-sm text-slate-700">{project.initialReviewComment}</p> : null}
+        </section>
+      ) : null}
+      {!isIntake || project.workflowActivatedAt ? <ApprovalStatusCard project={project} viewerRole={role} /> : null}
       <section className="rounded border border-slate-200 bg-white p-5 shadow-panel">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
@@ -347,15 +384,20 @@ export default async function ProjectDetailPage({
               </Link>
             ) : editability && !["not_owner", "not_authorized", "inactive_profile"].includes(editability.reason) ? (
               <p className="rounded border border-slate-200 bg-slate-50 px-3 py-2 text-center text-sm font-medium text-slate-600">
-                Editing locked - {editability.reason === "approval_started" ? "approval has started" : project.status.replace(/_/g, " ")}
+                {isIntake ? editability.message : `Editing locked - ${editability.reason === "approval_started" ? "approval has started" : project.status.replace(/_/g, " ")}`}
               </p>
             ) : null}
             <Link href={`/projects/${project.id}/documents`} className="rounded border border-slate-300 px-3 py-2 text-center text-sm font-semibold">
               Documents and versions
             </Link>
             <Link href={`/projects/${project.id}/workflow`} className="rounded border border-slate-300 px-3 py-2 text-center text-sm font-semibold">
-              {project.student.id === user?.id ? "Edit Approval Workflow" : "Approval workflow"}
+              {!isIntake && ownerId === user?.id ? "Edit Approval Workflow" : "View Approval Workflow"}
             </Link>
+            {isIntake && isActiveOfficer ? (
+              <Link href={`/admin/intake/${project.id}`} className="rounded border border-slate-300 px-3 py-2 text-center text-sm font-semibold">
+                Open Intake Case
+              </Link>
+            ) : null}
             <Link href={`/projects/${project.id}/history`} className="rounded border border-slate-300 px-3 py-2 text-center text-sm font-semibold">
               Audit history
             </Link>
@@ -364,7 +406,7 @@ export default async function ProjectDetailPage({
                 Final certificate
               </Link>
             ) : null}
-            {["draft", "revision_required"].includes(project.status) ? (
+            {canSubmit ? (
               <form action={submitProjectAction.bind(null, project.id)}>
                 <button className="w-full rounded bg-ise-maroon px-3 py-2 text-sm font-semibold text-white">Submit project</button>
               </form>

@@ -1,5 +1,7 @@
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { intakeTabs, intakeDateEnd, intakeSearchText, intakeOperationError, type IntakeFilters, type IntakeTab } from "./intake";
 import type {
   CommentVisibility,
   CompletionRule,
@@ -60,6 +62,7 @@ export interface WorkflowTemplateRecord {
     mode: StepMode;
     completionRule: CompletionRule;
     minimumApprovals: number | null;
+    certificationRequired: boolean;
   }>;
 }
 
@@ -144,6 +147,15 @@ type ProjectRow = {
   title: string;
   abstract: string | null;
   status: ProjectStatus;
+  intake_model?: Project["intakeModel"];
+  initial_review_status?: Project["initialReviewStatus"];
+  case_claimed_at?: string | null;
+  initial_review_at?: string | null;
+  initial_review_by?: string | null;
+  initial_review_comment?: string | null;
+  reviewed_document_version_id?: string | null;
+  workflow_activated_at?: string | null;
+  intake_revision?: number;
   academic_program: string | null;
   advisor_id?: string | null;
   closure_deadline?: string | null;
@@ -217,11 +229,13 @@ type WorkflowTemplateRow = {
     mode: StepMode;
     completion_rule: CompletionRule;
     minimum_approvals: number | null;
+    certification_required: boolean;
     step_order: number;
   }> | null;
 };
 
 const projectSelect = `
+  *,
   id,
   code,
   title,
@@ -631,6 +645,15 @@ export function mapProject(row: ProjectRow): Project {
     title: row.title,
     abstract: row.abstract ?? "",
     status: row.status as ProjectStatus,
+    intakeModel: row.intake_model,
+    initialReviewStatus: row.initial_review_status,
+    caseClaimedAt: row.case_claimed_at ?? undefined,
+    initialReviewedAt: row.initial_review_at ?? undefined,
+    initialReviewedBy: row.initial_review_by ?? undefined,
+    initialReviewComment: row.initial_review_comment ?? undefined,
+    reviewedDocumentVersionId: row.reviewed_document_version_id ?? undefined,
+    workflowActivatedAt: row.workflow_activated_at ?? undefined,
+    intakeRevision: row.intake_revision,
     projectType: row.project_type_category === "Other"
       ? row.project_type_custom ?? "Other"
       : row.project_type_category ?? row.project_type?.name ?? "Project",
@@ -799,6 +822,101 @@ export async function getProject(projectId: string): Promise<Project | null> {
   }
 
   return data ? mapProject(data as unknown as ProjectRow) : null;
+}
+
+const intakeColumns = "intake_model, initial_review_status, case_claimed_at, initial_review_at, initial_review_by, initial_review_comment, reviewed_document_version_id, workflow_activated_at, intake_revision";
+
+// Explicit columns deliberately fail on environments without the intake migrations.
+// Only the caller's cookie-bound client is used; there is no service-role fallback.
+export async function getIntakeProject(supabase: SupabaseClient, projectId: string): Promise<Project | null> {
+  const { data, error } = await supabase.from("projects").select(`${projectSelect}, ${intakeColumns}`).eq("id", projectId).maybeSingle();
+  if (error) throw new Error(intakeOperationError(error));
+  return data ? mapProject(data as unknown as ProjectRow) : null;
+}
+
+export async function listIntakeProfiles(supabase: SupabaseClient) {
+  const { data, error } = await supabase.from("profiles").select("id, display_name, email, role, position, is_active").order("display_name");
+  if (error) throw new Error(intakeOperationError(error));
+  return (data ?? []).map((row) => ({ id: String(row.id), displayName: String(row.display_name ?? row.email ?? "User"),
+    position: row.position as string | null, role: row.role as UserRole, isActive: row.is_active === true }));
+}
+
+export async function listIntakeTemplates(supabase: SupabaseClient): Promise<WorkflowTemplateRecord[]> {
+  const { data, error } = await supabase.from("workflow_templates")
+    .select("id, name, active, project_type:project_types(name), workflow_template_steps(name, mode, completion_rule, minimum_approvals, certification_required, step_order)")
+    .eq("active", true).order("name");
+  if (error) throw new Error(intakeOperationError(error));
+  return ((data ?? []) as unknown as WorkflowTemplateRow[]).map((row) => ({ id: row.id, name: row.name,
+    active: row.active, projectTypeName: row.project_type?.name ?? null,
+    steps: [...(row.workflow_template_steps ?? [])].sort((a, b) => a.step_order - b.step_order)
+      .map((step) => ({ name: step.name, mode: step.mode, completionRule: step.completion_rule, minimumApprovals: step.minimum_approvals,
+        certificationRequired: step.certification_required })) }));
+}
+
+export interface IntakeListItem {
+  id: string; code: string; title: string; status: ProjectStatus; type: string; requester: string;
+  requesterEmail: string; ownerId: string | null; ownerName: string | null; submittedAt: string | null;
+  updatedAt: string; initialReviewStatus: string; workflowActivatedAt: string | null;
+}
+export const intakePageSize = 25;
+const intakeListSelect = "id, code, title, status, project_type_category, project_type_custom, requester_name, requester_email, assigned_staff_id, submitted_at, updated_at, initial_review_status, workflow_activated_at, owner:profiles!projects_assigned_staff_id_fkey(display_name)";
+
+export async function loadIntakeWorkspace(supabase: SupabaseClient, filters: IntakeFilters, actorId: string) {
+  function query(tab: IntakeTab, head = false) {
+    let request = supabase.from("projects").select(intakeListSelect, { count: "exact", head })
+      .eq("intake_model", "officer_v1").neq("status", "draft");
+    if (tab === "incoming") request = request.eq("status", "submitted").is("assigned_staff_id", null);
+    if (tab === "my") request = request.eq("assigned_staff_id", actorId).not("status", "in", "(completed,rejected,cancelled)");
+    if (tab === "revision") request = request.eq("status", "revision_required");
+    if (tab === "awaiting") request = request.eq("status", "staff_approved").eq("initial_review_status", "passed").is("workflow_activated_at", null);
+    if (tab === "approval") request = request.not("workflow_activated_at", "is", null).in("status", ["approval_pending", "partially_approved", "revision_required", "approved"]);
+    if (tab === "history") request = request.in("status", ["completed", "rejected", "cancelled"]);
+    if (filters.owner === "unassigned") request = request.is("assigned_staff_id", null);
+    else if (filters.owner) request = request.eq("assigned_staff_id", filters.owner);
+    if (filters.status) request = request.eq("status", filters.status);
+    if (filters.from) request = request.gte("submitted_at", `${filters.from}T00:00:00+07:00`);
+    if (filters.to) request = request.lt("submitted_at", intakeDateEnd(filters.to));
+    const groups: string[] = [];
+    const q = intakeSearchText(filters.q), requester = intakeSearchText(filters.requester), type = intakeSearchText(filters.type);
+    if (q) groups.push(`or(title.ilike.*${q}*,code.ilike.*${q}*)`);
+    if (requester) groups.push(`or(requester_name.ilike.*${requester}*,requester_email.ilike.*${requester}*,requester_student_id.ilike.*${requester}*)`);
+    if (type) groups.push(`or(project_type_category.ilike.*${type}*,project_type_custom.ilike.*${type}*)`);
+    if (groups.length) request = request.or(`and(${groups.join(",")})`);
+    return request;
+  }
+  const counts = {} as Record<IntakeTab, number>;
+  for (const tab of intakeTabs) {
+    const { count, error } = await query(tab, true);
+    if (error || count === null) throw new Error(error ? intakeOperationError(error) : "Intake counts could not be loaded.");
+    counts[tab] = count;
+  }
+  const total = counts[filters.tab];
+  const pages = Math.max(1, Math.ceil(total / intakePageSize));
+  const page = Math.min(filters.page, pages);
+  const { data, error } = await query(filters.tab).order("submitted_at", { ascending: false, nullsFirst: false })
+    .order("id", { ascending: true }).range((page - 1) * intakePageSize, page * intakePageSize - 1);
+  if (error) throw new Error(intakeOperationError(error));
+  type Row = { id: string; code: string; title: string; status: ProjectStatus; project_type_category: string | null;
+    project_type_custom: string | null; requester_name: string | null; requester_email: string | null;
+    assigned_staff_id: string | null; submitted_at: string | null; updated_at: string; initial_review_status: string;
+    workflow_activated_at: string | null; owner: { display_name: string | null } | null };
+  const items: IntakeListItem[] = ((data ?? []) as unknown as Row[]).map((row) => ({
+    id: row.id, code: row.code, title: row.title, status: row.status,
+    type: row.project_type_category === "Other" ? row.project_type_custom ?? "Other" : row.project_type_category ?? "-",
+    requester: row.requester_name ?? row.requester_email ?? "Requester", requesterEmail: row.requester_email ?? "",
+    ownerId: row.assigned_staff_id, ownerName: row.owner?.display_name ?? null, submittedAt: row.submitted_at,
+    updatedAt: row.updated_at, initialReviewStatus: row.initial_review_status, workflowActivatedAt: row.workflow_activated_at
+  }));
+  return { items, counts, total, pages, page };
+}
+
+export async function listIntakeHistory(supabase: SupabaseClient, projectId: string) {
+  const { data, error } = await supabase.from("audit_logs").select(auditLogSelect)
+    .eq("entity_type", "project").eq("entity_id", projectId).like("action", "intake.%")
+    .order("created_at", { ascending: false }).limit(50);
+  if (error) throw new Error(intakeOperationError(error));
+  return ((data ?? []) as unknown as AuditRow[]).map((row) => ({ id: row.id, action: row.action,
+    createdAt: row.created_at, actor: row.actor?.display_name ?? "User", reason: typeof row.metadata?.reason === "string" ? row.metadata.reason : null }));
 }
 
 export async function listProjectTypes(): Promise<ProjectTypeRecord[]> {
@@ -1096,7 +1214,7 @@ export async function listWorkflowTemplates(): Promise<WorkflowTemplateRecord[]>
 
   const { data, error } = await supabase
     .from("workflow_templates")
-    .select("id, name, active, project_type:project_types(name), workflow_template_steps(name, mode, completion_rule, minimum_approvals, step_order)")
+    .select("id, name, active, project_type:project_types(name), workflow_template_steps(name, mode, completion_rule, minimum_approvals, certification_required, step_order)")
     .order("name", { ascending: true });
 
   if (error) {
@@ -1114,7 +1232,8 @@ export async function listWorkflowTemplates(): Promise<WorkflowTemplateRecord[]>
         name: step.name,
         mode: step.mode,
         completionRule: step.completion_rule,
-        minimumApprovals: step.minimum_approvals
+        minimumApprovals: step.minimum_approvals,
+        certificationRequired: step.certification_required
       }))
   }));
 }

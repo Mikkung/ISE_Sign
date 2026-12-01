@@ -71,6 +71,8 @@ export async function getProjectEditabilityForUser(
     isActive: boolean;
     studentId: string;
     status: ProjectStatus;
+    intakeModel?: ProjectEditabilityInput["intakeModel"];
+    workflowActivatedAt?: string | null;
   }
 ): Promise<ProjectEditability> {
   const supabase = supabaseClient as SupabaseEditabilityClient;
@@ -91,6 +93,8 @@ export async function getProjectEditabilityForUser(
     isActive: input.isActive,
     studentId: input.studentId,
     status: input.status,
+    intakeModel: input.intakeModel,
+    workflowActivatedAt: input.workflowActivatedAt,
     validApprovalActionCount,
     staffCanManage: staffCanManage.data === true
   };
@@ -107,6 +111,8 @@ export async function getStudentWorkflowEditabilityForUser(
     isActive: boolean;
     studentId: string;
     status: ProjectStatus;
+    intakeModel?: ProjectEditabilityInput["intakeModel"];
+    workflowActivatedAt?: string | null;
   }
 ): Promise<ProjectEditability> {
   const validApprovalActionCount = await countValidProjectApprovalActions(supabaseClient, input.projectId);
@@ -116,6 +122,8 @@ export async function getStudentWorkflowEditabilityForUser(
     isActive: input.isActive,
     studentId: input.studentId,
     status: input.status,
+    intakeModel: input.intakeModel,
+    workflowActivatedAt: input.workflowActivatedAt,
     validApprovalActionCount
   };
 
