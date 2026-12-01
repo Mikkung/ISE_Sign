@@ -10,7 +10,7 @@ const cancellationRpcMigration = readFileSync(
 const originalSchema = readFileSync(
   join(process.cwd(), "supabase/migrations/001_approval_workflow_schema.sql"),
   "utf8"
-);
+).replace(/\r\n/g, "\n");
 
 describe("project cancellation rules", () => {
   it("allows a Student to cancel their own draft", () => {

@@ -11,7 +11,7 @@ const authenticatedStudentProjectMigration = readFileSync(
   join(process.cwd(), "supabase/migrations/005_authenticated_student_project_requester.sql"),
   "utf8"
 );
-const projectsActionSource = readFileSync(join(process.cwd(), "src/app/actions/projects.ts"), "utf8");
+const projectsActionSource = readFileSync(join(process.cwd(), "src/app/actions/projects.ts"), "utf8").replace(/\r\n/g, "\n");
 const createProjectPageSource = readFileSync(join(process.cwd(), "src/app/projects/new/page.tsx"), "utf8");
 const createProjectFormSource = readFileSync(join(process.cwd(), "src/app/projects/new/create-project-form.tsx"), "utf8");
 const originalSchema = readFileSync(join(process.cwd(), "supabase/migrations/001_approval_workflow_schema.sql"), "utf8");
