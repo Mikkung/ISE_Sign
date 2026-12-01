@@ -36,6 +36,13 @@ try {
     "save_student_project_workflow", "cancel_project", "admin_delete_test_projects", "close_project",
     "project_opening_deadline", "project_closure_deadline", "can_manage_project_deadlines"
   ].map((name) => [name, Object.hasOwn(schema.body.paths ?? {}, `/rpc/${name}`)]));
+  report.proposedIntakeSchema = {
+    projectColumns: Object.fromEntries(["intake_model", "initial_review_status", "case_claimed_at", "workflow_activated_at"]
+      .map((column) => [column, Object.hasOwn(schema.body.definitions?.projects?.properties ?? {}, column)])),
+    rpcPaths: Object.fromEntries(["intake_project_transition", "save_intake_workflow", "activate_intake_workflow",
+      "reserve_project_upload", "claim_project_upload", "complete_project_upload", "register_project_document_version"]
+      .map((name) => [name, Object.hasOwn(schema.body.paths ?? {}, `/rpc/${name}`)]))
+  };
   const bucket = await client.storage.getBucket("project-documents");
   report.documentsBucket = {
     exists: Boolean(bucket.data), private: bucket.data ? bucket.data.public === false : null,

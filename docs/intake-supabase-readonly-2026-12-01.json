@@ -1,0 +1,75 @@
+{
+  "checkedAt": "2026-12-01T08:09:09.154Z",
+  "readOnly": true,
+  "auth": {
+    "status": 200,
+    "version": "v2.199.0"
+  },
+  "publicAuthSettings": {
+    "status": 200,
+    "emailEnabled": true,
+    "providerType": "Not exposed by the public Auth settings API; requires Management access or Dashboard."
+  },
+  "schemaStatus": 200,
+  "columns": {
+    "projects": {
+      "requester_id": true,
+      "advisor_id": true,
+      "opening_deadline": true,
+      "closure_deadline": true,
+      "travel_requirement": true
+    },
+    "project_document_versions": {
+      "sha256_hash": true,
+      "active": true
+    },
+    "workflow_steps": {
+      "step_order": true,
+      "assignee_role": true
+    },
+    "project_closures": {
+      "project_id": true,
+      "summary_document_version_id": true
+    }
+  },
+  "rpcPaths": {
+    "save_student_project_workflow": true,
+    "cancel_project": true,
+    "admin_delete_test_projects": true,
+    "close_project": true,
+    "project_opening_deadline": true,
+    "project_closure_deadline": true,
+    "can_manage_project_deadlines": true
+  },
+  "proposedIntakeSchema": {
+    "projectColumns": {
+      "intake_model": false,
+      "initial_review_status": false,
+      "case_claimed_at": false,
+      "workflow_activated_at": false
+    },
+    "rpcPaths": {
+      "intake_project_transition": false,
+      "save_intake_workflow": false,
+      "activate_intake_workflow": false,
+      "reserve_project_upload": false,
+      "claim_project_upload": false,
+      "complete_project_upload": false,
+      "register_project_document_version": false
+    }
+  },
+  "documentsBucket": {
+    "exists": true,
+    "private": true,
+    "fileSizeLimit": 52428800,
+    "errorCode": null
+  },
+  "localConfiguration": {
+    "canonicalSiteConfigured": true,
+    "canonicalSiteIsLoopback": true,
+    "canonicalSiteMatchesPort3001": false,
+    "applicationNotificationSmtpConfigured": true,
+    "authSmtpConfigurationKnown": false
+  },
+  "managementInspection": "Migration history, deployed function bodies, RLS definitions, SMTP and delivery logs are not exposed by these APIs."
+}
