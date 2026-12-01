@@ -1,0 +1,167 @@
+{
+  "verifiedDate": "2026-12-01",
+  "status": "passed",
+  "scope": "Disposable native PostgreSQL 17.12, full unmodified public migrations 001-020, documented SQL-only Supabase infrastructure scaffold.",
+  "suites": {
+    "intake": {
+      "script": "scripts/verify-intake-db.mjs",
+      "exitCode": 0,
+      "passedStages": 17,
+      "failedStages": 0,
+      "assertions": 414
+    },
+    "documentIntegrity": {
+      "script": "scripts/verify-document-integrity.mjs",
+      "exitCode": 0,
+      "checks": 209
+    },
+    "infrastructure": {
+      "script": "scripts/isolated-postgres.mjs --require-through=20 --self-test",
+      "exitCode": 0,
+      "checks": 23
+    }
+  },
+  "migrationCount": 20,
+  "migrationSha256": {
+    "001_approval_workflow_schema.sql": "2cab5e2e75cab2d8d3ad1f265f57f5609d07d0709fc6b6dd3e14bad21eaaa6e3",
+    "002_storage_policies.sql": "1c1b8646425a2ff35c74c0a60eebfe52afaf3ff5f904c10fbe53bf959c2b28f1",
+    "003_student_self_registration.sql": "57b36791a7f40a97e1d6065b4411bfa1c0a16c8c3e84c87cbe51ccfdd4dea7d9",
+    "004_project_requester_verification.sql": "5826d741c41fafd8f117d2d7dcf51420c1a6d0894441b39a667784467999eeed",
+    "005_authenticated_student_project_requester.sql": "88fd5ba45e18f93139d5334c35f65c61c1bab2c3a7a22e6e41451b0a7878ab12",
+    "006_visual_signature_placement.sql": "aa6811bde31a2ad5c1b65451f5505f7aeb77d7a70607dbb226b6b80227a7908f",
+    "007_project_cancellation_metadata.sql": "3c0cd8fb559d4aec6e6d691325ded51e3917617ce3befa5bc2a9835c901a4144",
+    "008_student_workflow_atomic_save.sql": "e2b9503006a3dd0728814edc6c2ca4224fbdc3dc1d6359fdbd7d7c2d77323846",
+    "009_fix_student_workflow_input_safeupdate.sql": "6c714df179a2cd9b079ed573c7f02a4e17e3c85ad3ee821a41128e9f2d90cb74",
+    "010_project_cancellation_rpc.sql": "686e78fc1a851bbe15b264cba764c242652de7fdec998d2329f1cfcb96bc1436",
+    "011_admin_test_project_cleanup.sql": "4b1794452c62f4973d4075cdc9c2c50a7e835b5d069a165b658aea4edf5e1783",
+    "012_generic_ordered_workflow.sql": "78d80e3a4ea617d712dd078b5397c04ffb6480aee3809c3460096555eb9879b2",
+    "013_preserve_student_workflow_steps.sql": "bad9531ade3d9beae6fb9c16c9cc6bba5ebfff0e9325f305e48f80a386d61a4f",
+    "014_preserve_student_workflow_ids.sql": "243753a04063b2fade4fd73141838c86e9768db26065667fd5cad124e2ce9f47",
+    "015_generic_requester_project_ownership.sql": "33486bc82f17a9de21c23cf4efead557e318d2198b5aa9bffbced8f4ca561384",
+    "016_project_advisors_and_closeout.sql": "06989bc51d235ca2ca2d4dd2a8392047e175637b52295c5f57fb02f5a825fb7e",
+    "017_project_opening_deadlines_and_closure.sql": "d35391007368dc79bb269862d722ee562b6c6050bd0d3667bd4aa0cfe12037ec",
+    "018_student_project_intake.sql": "c39bf2a2cf724793c4d166ffb93e03ca834437774ca699ddfddbf58ae3afca32",
+    "019_intake_workflow_control.sql": "748f970ef017c3c0b6834c95cdee013460259476937eff669e63f272bbe3164f",
+    "020_document_integrity_and_upload_reservations.sql": "7ca4ed3b9782bc80eff6af3b16b57347ea919633dbc5a5c2caa2807da3f80e98"
+  },
+  "intakeSchemaSha256": "b4e29c778e08de0a4c6853570a70002604662654d03c3a0c02a04c827d4af188",
+  "historicalUpgrade": {
+    "seedBeforeMigration": 18,
+    "projectStates": 10,
+    "preservationAssertions": 18,
+    "preserved": [
+      "existing project fields and status",
+      "workflow step and assignment IDs",
+      "document versions and hashes",
+      "approval actions",
+      "signature stamps",
+      "certificates",
+      "closure evidence"
+    ],
+    "provenanceColumnsAddedWithoutBackfill": [
+      "signing_source_version_id",
+      "signing_assignment_id"
+    ]
+  },
+  "intakeStageAssertions": {
+    "upgrade-preserves-history": 18,
+    "student-draft-and-direct-write-boundaries": 35,
+    "claim-concurrency-and-role-boundaries": 17,
+    "owner-review-revision-and-resubmission": 35,
+    "rejection-is-terminal": 7,
+    "workflow-draft-stable-ids-and-student-bypass": 46,
+    "workflow-row-relocation-cannot-escape-intake-guards": 22,
+    "activation-validations-current-snapshot-and-assignees": 22,
+    "activation-real-concurrency-idempotence-notifications": 23,
+    "release-and-reassign-preserve-approval-evidence": 23,
+    "inactive-and-demoted-owner-have-no-authority": 19,
+    "approval-actor-and-self-open-stale-role-enforcement": 22,
+    "legacy-and-nonstudent-requester-compatibility": 31,
+    "document-integrity-integration-and-replacement-race": 19,
+    "reservation-service-boundaries-and-finalize-cleanup-race": 34,
+    "deadline-only-compatibility-without-intake-control-bypass": 39,
+    "case-owner-is-not-an-independent-certifier": 2
+  },
+  "independentConnectionRaces": [
+    {
+      "name": "claim by different officers",
+      "expectedSuccesses": 1,
+      "observedLockWait": true
+    },
+    {
+      "name": "idempotent workflow activation",
+      "expectedSuccesses": 2,
+      "observedLockWait": true
+    },
+    {
+      "name": "active document compare-and-swap replacement",
+      "expectedSuccesses": 1,
+      "observedLockWait": true
+    },
+    {
+      "name": "reservation finalize versus cleanup",
+      "expectedSuccesses": 1,
+      "observedLockWait": true
+    }
+  ],
+  "intakeFinalRowCounts": {
+    "projects": 38,
+    "profiles": 11,
+    "project_documents": 27,
+    "project_document_versions": 30,
+    "workflow_steps": 37,
+    "workflow_assignments": 52,
+    "approval_actions": 4,
+    "approval_signature_stamps": 2,
+    "certificates": 2,
+    "project_closures": 1,
+    "revision_requests": 1,
+    "notification_logs": 129,
+    "audit_logs": 81,
+    "workflow_change_log": 29,
+    "user_signature_assets": 2,
+    "project_upload_reservations": 2,
+    "storage_objects": 32
+  },
+  "atomicApprovalAudit": {
+    "action": "approval.decision_recorded",
+    "serviceApprovalCreatesExactAuditInSameTransaction": true,
+    "UncommittedAuditInvisibleToIndependentConnection": true,
+    "CommittedAuditVisibleToIndependentConnection": true,
+    "failedAuthorizationLeavesNoAudit": true,
+    "duplicateActionInsertSqlState": "23505",
+    "failedInsertRollsBackTentativeAudit": true
+  },
+  "resolvedRegressions": [
+    "No assignment-only record fields evaluated for workflow step rows",
+    "Demoted or inactive approvers cannot self-open or approve",
+    "Initial review owner cannot issue a premature certificate",
+    "Officer workflow rows cannot be relocated into legacy projects",
+    "Authorized admin and related staff retain deadline-only updates; mixed control writes are denied",
+    "Service approval decision audits are atomic and failed action inserts leave no orphan audit"
+  ],
+  "cleanup": {
+    "intakePostgresPid": 31380,
+    "documentPostgresPid": 26460,
+    "infrastructurePostgresPid": 30420,
+    "allOwnedServersStopped": true,
+    "allOwnedClusterDirectoriesRemoved": true,
+    "containersCreated": 0,
+    "unrelatedResourcesModified": false
+  },
+  "safety": {
+    "envLocalRead": false,
+    "remoteDatabaseAccess": false,
+    "emailsSent": false,
+    "productionWrites": false,
+    "appOrMigrationEditsByVerifier": false,
+    "committed": false,
+    "sanitized": "No credentials, URLs, account names, fixture emails, or absolute TEMP paths."
+  },
+  "limitations": [
+    "PostgreSQL tests only: no live Supabase Auth, Storage HTTP, SMTP, browser, or app-server end-to-end verification.",
+    "Storage fixtures represent SQL metadata, not uploaded bytes or cryptographic content verification.",
+    "Infrastructure scaffold models the required SQL interfaces, not every upstream Supabase system table or service.",
+    "Docker daemon unavailable; native PostgreSQL verified, Docker runtime path not exercised."
+  ]
+}
