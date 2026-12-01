@@ -49,6 +49,17 @@ describe("project request validation", () => {
     expect(projectRequestSchema.safeParse(basePayload({ academicProgram: "BBA" })).success).toBe(false);
   });
 
+  it("requires a project advisor id", () => {
+    expect(projectRequestSchema.safeParse(basePayload({ advisorId: "" })).success).toBe(false);
+    expect(projectRequestSchema.safeParse(basePayload({ advisorId: "not-a-uuid" })).success).toBe(false);
+  });
+
+  it("requires an explicit supported travel or visa requirement", () => {
+    expect(projectRequestSchema.safeParse(basePayload({ travelRequirement: undefined })).success).toBe(false);
+    expect(projectRequestSchema.safeParse(basePayload({ travelRequirement: "unknown" })).success).toBe(false);
+    expect(projectRequestSchema.safeParse(basePayload({ travelRequirement: "international_or_visa" })).success).toBe(true);
+  });
+
   it("validates listed project types and requires custom text for Other", () => {
     expect(normalizeProjectType({ category: "Open House" })).toEqual({
       category: "Open House",
@@ -157,6 +168,19 @@ describe("project request validation", () => {
     expect(formSource).toContain("finalizeProjectUploadAction");
     expect(formSource).not.toContain("action={createProjectAction}");
   });
+
+  it("keeps Submit Project clickable so missing attachments show a clear error", () => {
+    const formSource = readFileSync(join(process.cwd(), "src/app/projects/new/create-project-form.tsx"), "utf8");
+
+    expect(formSource).toContain("const submitDisabled = Boolean(!requester || dateError || fileError || advisorError || openingError);");
+    expect(formSource).not.toContain("const submitDisabled = Boolean(!requester || dateError || fileError || advisorError || files.length === 0);");
+  });
+
+  it("initializes the advisor field from the first loaded advisor option", () => {
+    const formSource = readFileSync(join(process.cwd(), "src/app/projects/new/create-project-form.tsx"), "utf8");
+
+    expect(formSource).toContain("useState(() => advisors[0]?.id ?? \"\")");
+  });
 });
 
 function basePayload(overrides: Record<string, unknown> = {}) {
@@ -164,6 +188,8 @@ function basePayload(overrides: Record<string, unknown> = {}) {
     title: "Project title",
     abstract: "Abstract",
     academicProgram: "ICE",
+    advisorId: "00000000-0000-4000-8000-000000000001",
+    travelRequirement: "non_immigration",
     projectTypeCategory: "CSR Trip",
     projectTypeCustom: "",
     startDate: "2026-08-03",

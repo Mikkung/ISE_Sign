@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { staffReviewAction } from "@/app/actions/projects";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { getProject } from "@/lib/data";
+import { requirePageRole } from "@/lib/page-auth";
 
 export default async function StaffReviewDetailPage({
   params,
@@ -11,6 +12,7 @@ export default async function StaffReviewDetailPage({
   params: Promise<{ projectId: string }>;
   searchParams: Promise<{ error?: string; message?: string }>;
 }) {
+  await requirePageRole(["staff", "admin"]);
   const { projectId } = await params;
   const { error, message } = await searchParams;
   const project = await getProject(projectId);

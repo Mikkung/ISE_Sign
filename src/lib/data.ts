@@ -4,6 +4,7 @@ import type {
   CommentVisibility,
   CompletionRule,
   Project,
+  ProjectAdvisor,
   ProjectComment,
   ProjectDocument,
   ProjectDocumentVersion,
@@ -24,6 +25,8 @@ export interface ProjectTypeRecord {
   description: string | null;
   active: boolean;
 }
+
+export type ProjectAdvisorRecord = ProjectAdvisor;
 
 export interface AuditLogRecord {
   id: string;
@@ -142,6 +145,17 @@ type ProjectRow = {
   abstract: string | null;
   status: ProjectStatus;
   academic_program: string | null;
+  advisor_id?: string | null;
+  closure_deadline?: string | null;
+  travel_requirement?: import("./project-deadlines").TravelRequirement;
+  opening_deadline?: string | null;
+  project_closures?: {
+    activity_confirmed: boolean;
+    finance_confirmed: boolean;
+    summary_document_version_id: string;
+    closed_by: string;
+    closed_at: string;
+  } | null;
   project_type_category: string | null;
   project_type_custom: string | null;
   start_date: string | null;
@@ -159,6 +173,13 @@ type ProjectRow = {
   submitted_at: string | null;
   completed_at: string | null;
   updated_at: string;
+  advisor?: {
+    id: string;
+    display_name: string | null;
+    primary_email: string | null;
+    alternate_emails: string[] | null;
+    active: boolean | null;
+  } | null;
   project_type: { name: string | null } | null;
   student: ProfileRow;
   assigned_staff: ProfileRow;
@@ -207,6 +228,11 @@ const projectSelect = `
   abstract,
   status,
   academic_program,
+  advisor_id,
+  closure_deadline,
+  travel_requirement,
+  opening_deadline,
+  project_closures(activity_confirmed, finance_confirmed, summary_document_version_id, closed_by, closed_at),
   project_type_category,
   project_type_custom,
   start_date,
@@ -224,6 +250,13 @@ const projectSelect = `
   submitted_at,
   completed_at,
   updated_at,
+  advisor:ise_project_advisors!projects_advisor_id_fkey(
+    id,
+    display_name,
+    primary_email,
+    alternate_emails,
+    active
+  ),
   project_type:project_types(name),
   student:profiles!projects_student_id_fkey(
     id,
@@ -321,10 +354,22 @@ const legacyRequesterProjectSelect = projectSelect.replace(
   "  requester_name,\n  requester_type,\n  requester_organization,\n",
   ""
 );
+const legacyProjectSelect = legacyRequesterProjectSelect.replace(
+  "  advisor_id,\n  closure_deadline,\n",
+  ""
+).replace(
+  "  advisor:ise_project_advisors!projects_advisor_id_fkey(\n    id,\n    display_name,\n    primary_email,\n    alternate_emails,\n    active\n  ),\n",
+  ""
+);
 
 export const auditLogSelect = "id, action, entity_type, entity_id, metadata, created_at, actor:profiles!audit_logs_actor_id_fkey(display_name, email)";
 
 const safeProjectAuditMetadataKeys = new Set([
+  "activityConfirmed",
+  "financeConfirmed",
+  "closedAt",
+  "openingDeadline",
+  "closureDeadline",
   "projectId",
   "assignmentId",
   "workflowStepId",
@@ -346,6 +391,9 @@ const safeProjectAuditMetadataKeys = new Set([
 const auditActionLabels: Record<string, string> = {
   "project.created": "Project created",
   "project.submitted": "Project submitted",
+  "project.closed": "Project closed",
+  "project.opening_deadline_updated": "Opening deadline updated",
+  "project.closure_deadline_updated": "Closeout deadline updated",
   "project.cancelled_by_student": "Project cancelled by Student",
   "project.cancelled_by_admin": "Project cancelled by Administrator",
   "project.document_uploaded": "Document uploaded",
@@ -405,7 +453,7 @@ function sanitizeProjectAuditMetadata(metadata: Record<string, unknown> | null) 
   return safe;
 }
 
-function isMissingGenericRequesterSnapshotColumn(error: { code?: string; message?: string }) {
+function isMissingProjectSelectColumn(error: { code?: string; message?: string }) {
   const message = error.message ?? "";
 
   return (
@@ -414,7 +462,11 @@ function isMissingGenericRequesterSnapshotColumn(error: { code?: string; message
     (
       message.includes("requester_name") ||
       message.includes("requester_type") ||
-      message.includes("requester_organization")
+      message.includes("requester_organization") ||
+      message.includes("advisor_id") ||
+      message.includes("closure_deadline") ||
+      message.includes("ise_project_advisors") ||
+      message.includes("projects_advisor_id_fkey")
     )
   );
 }
@@ -542,6 +594,20 @@ function mapStep(row: StepRow): WorkflowStep {
   };
 }
 
+function mapProjectAdvisor(row: ProjectRow["advisor"]): ProjectAdvisor | undefined {
+  if (!row) {
+    return undefined;
+  }
+
+  return {
+    id: row.id,
+    displayName: row.display_name ?? row.primary_email ?? "Project advisor",
+    primaryEmail: row.primary_email ?? "",
+    alternateEmails: row.alternate_emails ?? [],
+    active: row.active !== false
+  };
+}
+
 export function mapProject(row: ProjectRow): Project {
   const documents = [...(row.project_documents ?? [])]
     .map(mapDocument)
@@ -571,8 +637,19 @@ export function mapProject(row: ProjectRow): Project {
     projectTypeCategory: row.project_type_category ?? undefined,
     projectTypeCustom: row.project_type_custom ?? undefined,
     academicProgram: row.academic_program ?? "-",
+    advisor: mapProjectAdvisor(row.advisor),
     startDate: row.start_date ?? undefined,
     endDate: row.end_date ?? undefined,
+    closureDeadline: row.closure_deadline ?? undefined,
+    travelRequirement: row.travel_requirement ?? "non_immigration",
+    openingDeadline: row.opening_deadline ?? undefined,
+    closure: row.project_closures ? {
+      activityConfirmed: row.project_closures.activity_confirmed,
+      financeConfirmed: row.project_closures.finance_confirmed,
+      summaryDocumentVersionId: row.project_closures.summary_document_version_id,
+      closedBy: row.project_closures.closed_by,
+      closedAt: row.project_closures.closed_at
+    } : undefined,
     verifiedRequester:
       row.requester_email &&
       row.requester_verified_at &&
@@ -664,10 +741,10 @@ export async function listProjectsFiltered(filters: {
 
   let { data, error } = await query;
 
-  if (error && isMissingGenericRequesterSnapshotColumn(error)) {
+  if (error && isMissingProjectSelectColumn(error)) {
     let fallbackQuery = supabase
       .from("projects")
-      .select(legacyRequesterProjectSelect)
+      .select(legacyProjectSelect)
       .order("updated_at", { ascending: false })
       .limit(100);
 
@@ -708,8 +785,8 @@ export async function getProject(projectId: string): Promise<Project | null> {
     ? await query.eq("id", projectId).maybeSingle()
     : await query.eq("code", projectId).maybeSingle();
 
-  if (error && isMissingGenericRequesterSnapshotColumn(error)) {
-    const fallbackQuery = supabase.from("projects").select(legacyRequesterProjectSelect);
+  if (error && isMissingProjectSelectColumn(error)) {
+    const fallbackQuery = supabase.from("projects").select(legacyProjectSelect);
     const fallback = isUuid
       ? await fallbackQuery.eq("id", projectId).maybeSingle()
       : await fallbackQuery.eq("code", projectId).maybeSingle();
@@ -741,6 +818,42 @@ export async function listProjectTypes(): Promise<ProjectTypeRecord[]> {
   }
 
   return data ?? [];
+}
+
+export async function listProjectAdvisors(): Promise<ProjectAdvisorRecord[]> {
+  const supabase = await createSupabaseServerClient();
+
+  if (!supabase) {
+    return [];
+  }
+
+  const { data, error } = await supabase
+    .from("ise_project_advisors")
+    .select("id, display_name, primary_email, alternate_emails, active")
+    .eq("active", true)
+    .order("display_name", { ascending: true });
+
+  if (error) {
+    console.error("Project advisor lookup failed", {
+      code: error.code,
+      message: error.message
+    });
+    return [];
+  }
+
+  return ((data ?? []) as Array<{
+    id: string;
+    display_name: string | null;
+    primary_email: string | null;
+    alternate_emails: string[] | null;
+    active: boolean | null;
+  }>).map((row) => ({
+    id: row.id,
+    displayName: row.display_name ?? row.primary_email ?? "Project advisor",
+    primaryEmail: row.primary_email ?? "",
+    alternateEmails: row.alternate_emails ?? [],
+    active: row.active !== false
+  }));
 }
 
 export async function listProfiles() {

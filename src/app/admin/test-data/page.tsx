@@ -4,6 +4,7 @@ import { TestDataCleanupClient } from "@/components/admin/test-data-cleanup-clie
 import { listTestDataProjects, testDataToolsEnabled } from "@/lib/test-data-cleanup";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import type { ProjectStatus } from "@/lib/types";
+import { requirePageRole } from "@/lib/page-auth";
 
 const statuses: ProjectStatus[] = [
   "draft",
@@ -31,6 +32,7 @@ export default async function AdminTestDataPage({
     testLike?: string;
   }>;
 }) {
+  await requirePageRole(["admin"]);
   if (!testDataToolsEnabled()) {
     notFound();
   }

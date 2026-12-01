@@ -1,7 +1,12 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { submitProjectAction, uploadDocumentVersionAction } from "@/app/actions/projects";
-import { getCompletedDocument, isCompletedDocument } from "@/lib/completed-documents";
+import {
+  getActivitySummaryReport,
+  getCompletedDocument,
+  isActivitySummaryReport,
+  isCompletedDocument
+} from "@/lib/completed-documents";
 import { getProject } from "@/lib/data";
 import { getProjectEditabilityForUser } from "@/lib/project-editability.server";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
@@ -41,11 +46,12 @@ export default async function ProjectDocumentsPage({
       })
     : null;
   const completedDocument = getCompletedDocument(project);
+  const activitySummaryReport = getActivitySummaryReport(project);
   const approvalDocuments = project.documents.filter((document) =>
     document.versions.some((version) => version.revisionNote?.startsWith("Signed during "))
   );
   const projectDocuments = project.documents.filter((document) =>
-    !isCompletedDocument(document)
+    !isCompletedDocument(document) && !isActivitySummaryReport(document)
   );
 
   return (
@@ -107,6 +113,18 @@ export default async function ProjectDocumentsPage({
             {project.status === "completed"
               ? "External processing is in progress. The final completed document has not been uploaded yet."
               : "Available after approval completion and external processing."}
+          </div>
+        )}
+      </section>
+      <section className="space-y-3">
+        <h3 className="text-lg font-semibold text-slate-950">Activity Summary Report</h3>
+        {activitySummaryReport ? (
+          <DocumentCard document={activitySummaryReport} showHistory />
+        ) : (
+          <div className="rounded border border-dashed border-slate-300 bg-white p-5 text-sm text-slate-500">
+            {project.status === "completed"
+              ? "The requester has not uploaded an activity summary report yet."
+              : "Available after approval completion."}
           </div>
         )}
       </section>

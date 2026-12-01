@@ -1,6 +1,8 @@
 import { listProjects } from "@/lib/data";
+import { requirePageRole } from "@/lib/page-auth";
 
 export default async function AdminReportsPage() {
+  await requirePageRole(["admin"]);
   const projects = await listProjects();
 
   return (

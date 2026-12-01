@@ -43,6 +43,11 @@ export interface StageCount {
   count: number;
 }
 
+export interface ProjectTypeCount {
+  label: string;
+  count: number;
+}
+
 export interface DurationMetric {
   stage: "requester" | "staff" | "faculty" | "admin";
   label: string;
@@ -96,6 +101,7 @@ export interface DashboardAnalytics {
   periodLabel: string;
   kpis: KpiMetric[];
   trend: TrendPoint[];
+  projectTypeCounts: ProjectTypeCount[];
   stageCounts: StageCount[];
   durationMetrics: DurationMetric[];
   bottleneck: BottleneckMetric;
@@ -535,6 +541,19 @@ export function getCurrentStageCounts(rows: ProjectAnalyticsRow[], now = new Dat
   }));
 }
 
+export function getProjectTypeCounts(rows: ProjectAnalyticsRow[]): ProjectTypeCount[] {
+  const counts = new Map<string, number>();
+
+  for (const row of rows) {
+    const label = projectType(row);
+    counts.set(label, (counts.get(label) ?? 0) + 1);
+  }
+
+  return [...counts.entries()]
+    .map(([label, count]) => ({ label, count }))
+    .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
+}
+
 export function getStageDurationMetrics(rows: ProjectAnalyticsRow[], now = new Date()): DurationMetric[] {
   const requesterPreparation: number[] = [];
   const requesterRevision: number[] = [];
@@ -808,6 +827,7 @@ function emptyDashboardAnalytics(
     periodLabel: periodLabel(filters),
     kpis: getDashboardSummary([], filters),
     trend: getRequestTrend([], filters),
+    projectTypeCounts: [],
     stageCounts: getCurrentStageCounts([]),
     durationMetrics: getStageDurationMetrics([]),
     bottleneck: getCurrentBottleneck([]),
@@ -943,6 +963,7 @@ export async function getDashboardAnalytics(searchParams: Record<string, string 
     periodLabel: periodLabel(filters),
     kpis: getDashboardSummary(periodRows, filters),
     trend,
+    projectTypeCounts: getProjectTypeCounts(rows),
     stageCounts: getCurrentStageCounts(rows),
     durationMetrics: getStageDurationMetrics(rows),
     bottleneck: getCurrentBottleneck(rows),

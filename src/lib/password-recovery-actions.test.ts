@@ -1,0 +1,146 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const mocked = vi.hoisted(() => ({
+  configured: true,
+  reset: vi.fn(),
+  getUser: vi.fn(),
+  updateUser: vi.fn(),
+  signOut: vi.fn(),
+  origin: "http://127.0.0.1:3001"
+}));
+vi.mock("@/lib/supabase/server", () => ({
+  createSupabaseServerClient: async () => mocked.configured ? { auth: {
+    resetPasswordForEmail: mocked.reset,
+    getUser: mocked.getUser,
+    updateUser: mocked.updateUser,
+    signOut: mocked.signOut
+  } } : null
+}));
+vi.mock("@/lib/supabase/admin", () => ({ createSupabaseAdminClient: vi.fn() }));
+vi.mock("@/lib/student-directory", () => ({ findActiveStudentByEmail: vi.fn() }));
+vi.mock("next/headers", () => ({ headers: async () => new Headers({ origin: mocked.origin }) }));
+vi.mock("next/navigation", () => ({ redirect: (url: string) => { throw new Error(`Redirect:${url}`); } }));
+
+import { requestPasswordResetAction, updatePasswordAction } from "../app/actions/auth";
+
+function form(email = "Staff@Example.invalid") {
+  const data = new FormData();
+  data.set("email", email);
+  return data;
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  mocked.configured = true;
+  mocked.origin = "http://127.0.0.1:3001";
+  mocked.reset.mockResolvedValue({ data: {}, error: null });
+  mocked.getUser.mockResolvedValue({ data: { user: { id: "test-user" } }, error: null });
+  mocked.updateUser.mockResolvedValue({ error: null });
+  mocked.signOut.mockResolvedValue({ error: null });
+  vi.stubEnv("NEXT_PUBLIC_SITE_URL", "");
+  vi.stubEnv("APP_BASE_URL", "http://localhost:3000");
+  vi.spyOn(console, "error").mockImplementation(() => {});
+});
+
+describe("password recovery updates", () => {
+  function passwordForm(password = "test-password-only", confirmation = password) {
+    const data = new FormData();
+    data.set("password", password);
+    data.set("confirmPassword", confirmation);
+    return data;
+  }
+
+  const errorRedirect = (message: string) => `Redirect:/update-password?${new URLSearchParams({ error: message })}`;
+
+  it("explains a reused password without signing out or asking for another reset email", async () => {
+    mocked.updateUser.mockResolvedValue({ error: { status: 422, code: "same_password" } });
+    await expect(updatePasswordAction(passwordForm())).rejects.toThrow(errorRedirect(
+      "Choose a new password that is different from your current password."
+    ));
+    expect(mocked.updateUser).toHaveBeenCalledExactlyOnceWith({ password: "test-password-only" });
+    expect(mocked.signOut).not.toHaveBeenCalled();
+    expect(mocked.reset).not.toHaveBeenCalled();
+    expect(console.error).not.toHaveBeenCalled();
+  });
+
+  it("preserves the generic error for other provider failures", async () => {
+    mocked.updateUser.mockResolvedValue({ error: { status: 500, code: "unexpected_failure" } });
+    await expect(updatePasswordAction(passwordForm())).rejects.toThrow(errorRedirect(
+      "Password could not be updated. Request a new reset link and try again."
+    ));
+    expect(mocked.signOut).not.toHaveBeenCalled();
+  });
+
+  it("signs out after saving a different password and redirects to login", async () => {
+    await expect(updatePasswordAction(passwordForm())).rejects.toThrow("Redirect:/login?passwordUpdated=1");
+    expect(mocked.updateUser).toHaveBeenCalledTimes(1);
+    expect(mocked.signOut).toHaveBeenCalledTimes(1);
+    expect(mocked.updateUser.mock.invocationCallOrder[0]).toBeLessThan(mocked.signOut.mock.invocationCallOrder[0]);
+  });
+
+  it.each([
+    { data: { user: null }, error: null },
+    { data: { user: { id: "test-user" } }, error: { code: "session_expired" } }
+  ])("does not update a password without a verified user", async (result) => {
+    mocked.getUser.mockResolvedValue(result);
+    await expect(updatePasswordAction(passwordForm())).rejects.toThrow(errorRedirect(
+      "This password reset link is invalid or has expired."
+    ));
+    expect(mocked.updateUser).not.toHaveBeenCalled();
+  });
+
+  it("rejects mismatched passwords before calling Supabase", async () => {
+    await expect(updatePasswordAction(passwordForm("test-password-only", "different-password"))).rejects.toThrow(
+      errorRedirect("Passwords do not match.")
+    );
+    expect(mocked.getUser).not.toHaveBeenCalled();
+    expect(mocked.updateUser).not.toHaveBeenCalled();
+  });
+});
+afterEach(() => { vi.restoreAllMocks(); vi.unstubAllEnvs(); });
+
+describe("password reset requests", () => {
+  it("sends one request with the active local callback and does not require a user or session in the result", async () => {
+    await expect(requestPasswordResetAction(form())).rejects.toThrow("Redirect:/forgot-password?resetSent=1");
+    expect(mocked.reset).toHaveBeenCalledExactlyOnceWith("staff@example.invalid", {
+      redirectTo: "http://127.0.0.1:3001/auth/callback?next=/update-password"
+    });
+  });
+  it("shows validation rather than a success notice for an invalid email", async () => {
+    await expect(requestPasswordResetAction(form("invalid"))).rejects.toThrow("resetError=invalid_email");
+    expect(mocked.reset).not.toHaveBeenCalled();
+  });
+  it("does not claim an email was sent when Supabase is unavailable", async () => {
+    mocked.configured = false;
+    await expect(requestPasswordResetAction(form())).rejects.toThrow("resetError=unavailable");
+    expect(mocked.reset).not.toHaveBeenCalled();
+  });
+  it.each([
+    { status: 429, code: "over_email_send_rate_limit" },
+    { code: "over_email_send_rate_limit" }
+  ])("reports the cooldown for a provider rate limit", async (error) => {
+    mocked.reset.mockResolvedValue({ data: null, error });
+    await expect(requestPasswordResetAction(form())).rejects.toThrow("resetError=rate_limited");
+    expect(mocked.reset).toHaveBeenCalledTimes(1);
+  });
+  it.each([
+    { status: 500, code: "unexpected_failure", message: "SMTP delivery failed" },
+    { status: 403, code: "email_address_not_authorized", message: "Email address not authorized" }
+  ])("reports a delivery failure without claiming success or exposing account details", async (error) => {
+    mocked.reset.mockResolvedValue({ data: null, error });
+    await expect(requestPasswordResetAction(form())).rejects.toThrow("Redirect:/forgot-password?resetError=unavailable");
+    expect(console.error).toHaveBeenCalledWith("Password recovery email request failed", { status: error.status, code: error.code });
+  });
+  it("handles a failed network request without swallowing the redirect", async () => {
+    mocked.reset.mockRejectedValue(new TypeError("fetch failed"));
+    await expect(requestPasswordResetAction(form())).rejects.toThrow("resetError=unavailable");
+  });
+  it("uses the configured production destination rather than an untrusted origin", async () => {
+    vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://ise-sign.example");
+    mocked.origin = "https://untrusted.example";
+    await expect(requestPasswordResetAction(form())).rejects.toThrow("resetSent=1");
+    expect(mocked.reset).toHaveBeenCalledWith("staff@example.invalid", {
+      redirectTo: "https://ise-sign.example/auth/callback?next=/update-password"
+    });
+  });
+});

@@ -7,6 +7,7 @@ import {
   getCurrentStageCounts,
   getDashboardFilters,
   getDashboardSummary,
+  getProjectTypeCounts,
   getLongestWaitingProjects,
   getRequestTrend,
   getStageDurationMetrics,
@@ -63,6 +64,19 @@ describe("dashboard analytics", () => {
 
     expect(requests.absoluteChange).toBe(1);
     expect(requests.percentChange).toBeNull();
+  });
+
+  it("counts project types for all filtered visible rows, including drafts", () => {
+    const counts = getProjectTypeCounts([
+      project({ project_type_category: "CSR Trip" }),
+      project({ project_type_category: "CSR Trip", status: "draft", submitted_at: null }),
+      project({ project_type_category: "Other", project_type_custom: "Workshop" })
+    ] as never);
+
+    expect(counts).toEqual([
+      { label: "CSR Trip", count: 2 },
+      { label: "Workshop", count: 1 }
+    ]);
   });
 
   it("classifies active staff and faculty stages without double-counting", () => {

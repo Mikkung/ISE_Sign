@@ -6,6 +6,7 @@ import { certificationStatement } from "@/lib/constants";
 import { getApprovalAssignment } from "@/lib/data";
 import { getPdfPageCount } from "@/lib/pdf-signing";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { requirePageRole } from "@/lib/page-auth";
 
 export default async function ApprovalDetailPage({
   params,
@@ -14,6 +15,7 @@ export default async function ApprovalDetailPage({
   params: Promise<{ assignmentId: string }>;
   searchParams: Promise<{ error?: string }>;
 }) {
+  await requirePageRole(["approver", "staff", "admin"]);
   const { assignmentId } = await params;
   const { error } = await searchParams;
   const match = await getApprovalAssignment(assignmentId);

@@ -4,6 +4,7 @@ import { BottleneckCard } from "@/components/dashboard/bottleneck-card";
 import { DashboardFilters } from "@/components/dashboard/dashboard-filters";
 import { LongestWaitingTable } from "@/components/dashboard/longest-waiting-table";
 import { ProjectRequestTrendChart } from "@/components/dashboard/project-request-trend-chart";
+import { ProjectTypeLegend } from "@/components/dashboard/project-type-legend";
 import { StageDurationChart } from "@/components/dashboard/stage-duration-chart";
 import { StageVolumeChart } from "@/components/dashboard/stage-volume-chart";
 import { StatCard } from "@/components/ui/stat-card";
@@ -54,7 +55,10 @@ export default async function DashboardPage({
 
       <section className="grid gap-4 xl:grid-cols-2">
         <ProjectRequestTrendChart data={analytics.trend} summary={analytics.summaryText} />
-        <StageVolumeChart data={analytics.stageCounts} />
+        <div className="grid gap-4">
+          <ProjectTypeLegend data={analytics.projectTypeCounts} />
+          <StageVolumeChart data={analytics.stageCounts} />
+        </div>
       </section>
 
       <StageDurationChart data={analytics.durationMetrics} />

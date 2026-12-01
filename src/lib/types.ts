@@ -50,6 +50,14 @@ export interface Profile {
   position?: string;
 }
 
+export interface ProjectAdvisor {
+  id: string;
+  displayName: string;
+  primaryEmail: string;
+  alternateEmails: string[];
+  active: boolean;
+}
+
 export interface ProjectDocumentVersion {
   id: string;
   documentId: string;
@@ -148,8 +156,19 @@ export interface Project {
   projectTypeCategory?: string;
   projectTypeCustom?: string;
   academicProgram: string;
+  advisor?: ProjectAdvisor;
   startDate?: string;
   endDate?: string;
+  closureDeadline?: string;
+  travelRequirement?: import("./project-deadlines").TravelRequirement;
+  openingDeadline?: string;
+  closure?: {
+    activityConfirmed: boolean;
+    financeConfirmed: boolean;
+    summaryDocumentVersionId: string;
+    closedBy: string;
+    closedAt: string;
+  };
   verifiedRequester?: VerifiedRequesterIdentity;
   student: Profile;
   members: Profile[];

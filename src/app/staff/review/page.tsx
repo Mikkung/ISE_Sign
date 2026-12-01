@@ -1,7 +1,9 @@
 import { ProjectTable } from "@/components/project-table";
 import { listProjects } from "@/lib/data";
+import { requirePageRole } from "@/lib/page-auth";
 
 export default async function StaffReviewPage() {
+  await requirePageRole(["staff", "admin"]);
   const projects = (await listProjects()).filter((project) =>
     ["submitted", "staff_review", "revision_required", "staff_approved"].includes(project.status)
   );

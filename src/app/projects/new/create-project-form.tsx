@@ -15,6 +15,8 @@ import {
 } from "@/lib/project-request-validation";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import type { AuthenticatedRequesterIdentity } from "@/lib/student-directory";
+import type { ProjectAdvisor } from "@/lib/types";
+import { bangkokDate, getClosureDeadline, getDefaultProjectStartDate, getOpeningDeadline, getProjectOpeningError, shiftCalendarMonths, travelRequirements, travelRequirementLabels, type TravelRequirement } from "@/lib/project-deadlines";
 
 function SubmitButton({
   children,
@@ -46,35 +48,20 @@ function SubmitButton({
   );
 }
 
-function formatLocalDateInput(date: Date) {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
-}
-
-function addOneCalendarMonth(dateValue: string) {
-  const [year, month, day] = dateValue.split("-").map(Number);
-  const start = new Date(year, month - 1, day);
-  const next = new Date(year, month, day);
-
-  if (next.getDate() !== start.getDate()) {
-    next.setDate(0);
-  }
-
-  return formatLocalDateInput(next);
-}
-
 export function CreateProjectForm({
+  advisors,
   error,
   requester
 }: {
+  advisors: ProjectAdvisor[];
   error?: string;
   requester: AuthenticatedRequesterIdentity | null;
 }) {
   const [projectType, setProjectType] = useState("CSR Trip");
-  const [startDate, setStartDate] = useState(() => formatLocalDateInput(new Date()));
-  const [endDate, setEndDate] = useState(() => addOneCalendarMonth(formatLocalDateInput(new Date())));
+  const [advisorId, setAdvisorId] = useState(() => advisors[0]?.id ?? "");
+  const [travelRequirement, setTravelRequirement] = useState<TravelRequirement>("non_immigration");
+  const [startDate, setStartDate] = useState(() => getDefaultProjectStartDate("non_immigration", bangkokDate()));
+  const [endDate, setEndDate] = useState(() => shiftCalendarMonths(startDate, 1));
   const [endDateEdited, setEndDateEdited] = useState(false);
   const [files, setFiles] = useState<File[]>([]);
   const [submittingIntent, setSubmittingIntent] = useState<"draft" | "submit" | null>(null);
@@ -90,13 +77,21 @@ export function CreateProjectForm({
     files.length > 0 ? "attachment-list" : "",
     fileError ? "attachment-error" : ""
   ].filter(Boolean).join(" ");
-  const submitDisabled = Boolean(!requester || dateError || fileError || files.length === 0);
+  const advisorError = advisors.length === 0
+    ? "Project advisors are not configured yet."
+    : !advisorId
+      ? "Choose a project advisor."
+      : "";
+  const closureDeadline = endDate ? getClosureDeadline(endDate) : "";
+  const openingDeadline = startDate ? getOpeningDeadline(startDate, travelRequirement) : "";
+  const openingError = startDate ? getProjectOpeningError({ role: requester?.role ?? "student", startDate, travelRequirement }) : "";
+  const submitDisabled = Boolean(!requester || dateError || fileError || advisorError || openingError);
   const isSubmitting = submittingIntent !== null;
 
   function updateStartDate(value: string) {
     setStartDate(value);
     if (!endDateEdited && value) {
-      setEndDate(addOneCalendarMonth(value));
+      setEndDate(shiftCalendarMonths(value, 1));
     }
   }
 
@@ -112,8 +107,8 @@ export function CreateProjectForm({
       return;
     }
 
-    if (dateError || fileError) {
-      setClientError(dateError || fileError);
+    if (dateError || fileError || advisorError || openingError) {
+      setClientError(dateError || fileError || advisorError || openingError || "");
       return;
     }
 
@@ -129,6 +124,8 @@ export function CreateProjectForm({
       title: String(formData.get("title") ?? ""),
       abstract: String(formData.get("abstract") ?? ""),
       academicProgram: String(formData.get("academicProgram") ?? ""),
+      advisorId: String(formData.get("advisorId") ?? ""),
+      travelRequirement,
       projectTypeCategory: String(formData.get("projectTypeCategory") ?? ""),
       projectTypeCustom: String(formData.get("projectTypeCustom") ?? ""),
       startDate: String(formData.get("startDate") ?? ""),
@@ -144,6 +141,7 @@ export function CreateProjectForm({
 
     let preparedProjectId = "";
     let preparedStoragePaths: string[] = [];
+    let uploadAuthorization = "";
 
     try {
       const prepared = await prepareProjectUploadAction(payload);
@@ -154,6 +152,7 @@ export function CreateProjectForm({
       }
 
       preparedProjectId = prepared.projectId;
+      uploadAuthorization = prepared.uploadAuthorization;
       preparedStoragePaths = prepared.files.map((file) => file.storagePath);
 
       if (prepared.files.length > 0) {
@@ -183,6 +182,7 @@ export function CreateProjectForm({
       const finalized = await finalizeProjectUploadAction({
         ...payload,
         projectId: prepared.projectId,
+        uploadAuthorization,
         files: prepared.files.map((file) => ({
           clientFileId: file.clientFileId,
           documentId: file.documentId,
@@ -198,6 +198,7 @@ export function CreateProjectForm({
         if (preparedStoragePaths.length > 0) {
           await cleanupPreparedProjectUploadAction({
             projectId: preparedProjectId,
+            uploadAuthorization,
             storagePaths: preparedStoragePaths
           });
         }
@@ -212,6 +213,7 @@ export function CreateProjectForm({
       if (preparedProjectId && preparedStoragePaths.length > 0) {
         await cleanupPreparedProjectUploadAction({
           projectId: preparedProjectId,
+          uploadAuthorization,
           storagePaths: preparedStoragePaths
         });
       }
@@ -272,6 +274,14 @@ export function CreateProjectForm({
           <span className="text-sm font-medium text-slate-700">Abstract</span>
           <textarea name="abstract" rows={5} className="mt-1 w-full rounded border border-slate-300 px-3 py-2" />
         </label>
+        <label className="block">
+          <span className="text-sm font-medium text-slate-700">Travel / Visa Requirement</span>
+          <select name="travelRequirement" value={travelRequirement}
+            onChange={(event) => setTravelRequirement(event.target.value as TravelRequirement)}
+            className="mt-1 w-full rounded border border-slate-300 px-3 py-2">
+            {travelRequirements.map((value) => <option key={value} value={value}>{travelRequirementLabels[value]}</option>)}
+          </select>
+        </label>
         <div className="grid gap-4 md:grid-cols-2">
           <label className="block">
             <span className="text-sm font-medium text-slate-700">Academic Program</span>
@@ -299,6 +309,24 @@ export function CreateProjectForm({
             <input name="projectTypeCustom" required maxLength={120} className="mt-1 w-full rounded border border-slate-300 px-3 py-2" />
           </label>
         ) : null}
+        <label className="block">
+          <span className="text-sm font-medium text-slate-700">Project Advisor</span>
+          <select
+            name="advisorId"
+            value={advisorId}
+            onChange={(event) => setAdvisorId(event.target.value)}
+            required
+            className="mt-1 w-full rounded border border-slate-300 px-3 py-2"
+          >
+            <option value="">Select a project advisor</option>
+            {advisors.map((advisor) => (
+              <option key={advisor.id} value={advisor.id}>
+                {advisor.displayName} ({advisor.primaryEmail})
+              </option>
+            ))}
+          </select>
+          {advisorError ? <span className="mt-1 block text-sm text-red-700">{advisorError}</span> : null}
+        </label>
         <div className="grid gap-4 md:grid-cols-2">
           <label className="block">
             <span className="text-sm font-medium text-slate-700">Start Date</span>
@@ -318,6 +346,15 @@ export function CreateProjectForm({
               className="mt-1 w-full rounded border border-slate-300 px-3 py-2"
             />
           </label>
+        </div>
+        <div className="rounded border border-slate-200 bg-slate-50 px-3 py-2 text-sm">
+          <p className="font-medium text-slate-700">Project Opening Deadline</p>
+          <p className="mt-1 text-slate-900">{openingDeadline || "-"}</p>
+        </div>
+        {openingError ? <p role="alert" className="text-sm text-red-700">{openingError}</p> : null}
+        <div className="rounded border border-slate-200 bg-slate-50 px-3 py-2 text-sm">
+          <p className="font-medium text-slate-700">Project Closeout Deadline</p>
+          <p className="mt-1 text-slate-900">{closureDeadline || "-"}</p>
         </div>
         {dateError ? <p className="text-sm text-red-700">{dateError}</p> : null}
         <label className="block">
@@ -360,7 +397,7 @@ export function CreateProjectForm({
             value="draft"
             pendingLabel="Saving..."
             loading={submittingIntent === "draft"}
-            disabled={Boolean(!requester || dateError || fileError || isSubmitting)}
+            disabled={submitDisabled || isSubmitting}
           >
             Save Draft
           </SubmitButton>

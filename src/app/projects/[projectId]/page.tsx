@@ -1,11 +1,21 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { addSharedCommentAction, cancelProjectAction, submitProjectAction, uploadCompletedDocumentAction } from "@/app/actions/projects";
+import {
+  addSharedCommentAction,
+  cancelProjectAction,
+  submitProjectAction,
+  updateClosureDeadlineAction,
+  updateOpeningDeadlineAction,
+  uploadActivitySummaryReportAction,
+  uploadCompletedDocumentAction
+} from "@/app/actions/projects";
 import { ApprovalStatusCard } from "@/components/approval-status-card";
 import { ProjectCancelDialog } from "@/components/project-cancel-dialog";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { WorkflowTimeline } from "@/components/workflow-timeline";
-import { getCompletedDocument } from "@/lib/completed-documents";
+import { ProjectClosureForm } from "@/components/project-closure-form";
+import { closureConfirmationLabels, getOpeningDeadline, getProjectClosureError, travelRequirementLabels } from "@/lib/project-deadlines";
+import { getActivitySummaryReport, getCompletedDocument } from "@/lib/completed-documents";
 import { getProject } from "@/lib/data";
 import { getProjectEditabilityForUser } from "@/lib/project-editability.server";
 import { cancellableProjectStatuses } from "@/lib/project-cancellation";
@@ -48,12 +58,22 @@ export default async function ProjectDetailPage({
   const { data: canManageProject } = supabase && user && ["staff", "admin"].includes(role ?? "")
     ? await supabase.rpc("staff_can_manage_project", { p_project_id: project.id })
     : { data: false };
+  const { data: canManageDeadlines } = supabase && user && ["staff", "admin"].includes(role ?? "")
+    ? await supabase.rpc("can_manage_project_deadlines", { p_project_id: project.id })
+    : { data: false };
   const canCancel =
     Boolean(profile?.is_active !== false) &&
     cancellableProjectStatuses.includes(project.status) &&
     (role === "admin" || project.student.id === user?.id);
   const completedDocument = getCompletedDocument(project);
+  const activitySummaryReport = getActivitySummaryReport(project);
+  const ownerId = project.verifiedRequester?.authUserId ?? project.student.id;
   const canUploadCompletedDocument = project.status === "completed" && profile?.is_active !== false && canManageProject === true;
+  const canUploadActivitySummaryReport = project.status === "completed" && !project.closure && profile?.is_active !== false && ownerId === user?.id;
+  const closureBlockedReason = getProjectClosureError({
+    approvalCompleted: project.status === "completed", endDate: project.endDate, deadline: project.closureDeadline,
+    hasReport: Boolean(activitySummaryReport), activityConfirmed: true, financeConfirmed: true
+  });
 
   return (
     <div className="space-y-6">
@@ -140,6 +160,81 @@ export default async function ProjectDetailPage({
           </form>
         ) : null}
       </section>
+      <section className="rounded border border-slate-200 bg-white p-5 shadow-panel">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div>
+            <h3 className="font-semibold text-slate-950">Activity Summary Report</h3>
+            {project.status === "completed" ? (
+              activitySummaryReport ? (
+                <p className="mt-1 text-sm text-emerald-700">Available</p>
+              ) : (
+                <p className="mt-1 text-sm text-slate-500">Requester upload is available after approval completion.</p>
+              )
+            ) : (
+              <p className="mt-1 text-sm text-slate-500">Available after approval completion.</p>
+            )}
+          </div>
+          {activitySummaryReport ? (
+            <div className="flex gap-2">
+              <Link
+                href={`/api/documents/${activitySummaryReport.latestVersion.id}/download`}
+                className="rounded border border-slate-300 px-3 py-2 text-sm font-semibold"
+              >
+                View
+              </Link>
+              <Link
+                href={`/api/documents/${activitySummaryReport.latestVersion.id}/download`}
+                className="rounded bg-ise-maroon px-3 py-2 text-sm font-semibold text-white"
+              >
+                Download
+              </Link>
+            </div>
+          ) : null}
+        </div>
+        {activitySummaryReport ? (
+          <div className="mt-4 rounded border border-slate-200 bg-slate-50 p-3 text-sm">
+            <p className="font-medium text-slate-900">{activitySummaryReport.latestVersion.originalFileName}</p>
+            <p className="mt-1 text-slate-500">
+              Uploaded: {new Date(activitySummaryReport.latestVersion.uploadedAt).toLocaleString()} · v{activitySummaryReport.latestVersion.versionNumber}
+            </p>
+          </div>
+        ) : null}
+        {canUploadActivitySummaryReport ? (
+          <form action={uploadActivitySummaryReportAction.bind(null, project.id)} className="mt-4 grid gap-3 md:grid-cols-[1fr_auto]">
+            <div>
+              <label className="block text-sm font-medium text-slate-700">
+                {activitySummaryReport ? "Upload New Summary Report Version" : "Upload Summary Report"}
+              </label>
+              <input
+                name="file"
+                type="file"
+                required
+                className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-sm"
+              />
+              <p className="mt-1 text-xs text-slate-500">
+                Upload one combined report containing expenses, assessment results, photos, and other closeout materials.
+              </p>
+            </div>
+            <button className="self-end rounded bg-ise-maroon px-3 py-2 text-sm font-semibold text-white">
+              {activitySummaryReport ? "Upload New Version" : "Upload Report"}
+            </button>
+          </form>
+        ) : null}
+      </section>
+      <section className="rounded border border-slate-200 bg-white p-5 shadow-panel">
+        <h3 className="font-semibold text-slate-950">Project Closure</h3>
+        <p className="mt-1 text-sm text-slate-600">Closeout deadline: {project.closureDeadline ?? "-"}</p>
+        {project.endDate?.slice(5, 7) === "06" ? <p className="mt-1 text-sm text-slate-600">June activities may be closed through July 31.</p> : null}
+        {project.closure ? (
+          <div className="mt-4 space-y-2 text-sm text-emerald-800">
+            <p className="font-semibold">Closed on {new Date(project.closure.closedAt).toLocaleDateString("en-GB", { timeZone: "Asia/Bangkok" })}</p>
+            <label className="flex items-start gap-3"><input type="checkbox" checked={project.closure.activityConfirmed} disabled className="mt-1" /><span>{closureConfirmationLabels.activity}</span></label>
+            <label className="flex items-start gap-3"><input type="checkbox" checked={project.closure.financeConfirmed} disabled className="mt-1" /><span>{closureConfirmationLabels.finance}</span></label>
+          </div>
+        ) : ownerId === user?.id && profile?.is_active !== false ? (
+          <ProjectClosureForm projectId={project.id} blockedReason={closureBlockedReason} />
+        ) : <p className="mt-3 text-sm text-slate-500">Pending requester closure.</p>}
+      </section>
       <div className="grid gap-4 lg:grid-cols-3">
         <section className="rounded border border-slate-200 bg-white p-4 shadow-panel lg:col-span-2">
           <h3 className="font-semibold text-slate-950">Project information</h3>
@@ -157,6 +252,12 @@ export default async function ProjectDetailPage({
               <dd className="font-medium text-slate-900">{project.academicProgram}</dd>
             </div>
             <div>
+              <dt className="text-slate-500">Project Advisor</dt>
+              <dd className="font-medium text-slate-900">
+                {project.advisor ? `${project.advisor.displayName} (${project.advisor.primaryEmail})` : "-"}
+              </dd>
+            </div>
+            <div>
               <dt className="text-slate-500">Start Date</dt>
               <dd className="font-medium text-slate-900">{project.startDate ?? "-"}</dd>
             </div>
@@ -165,10 +266,48 @@ export default async function ProjectDetailPage({
               <dd className="font-medium text-slate-900">{project.endDate ?? "-"}</dd>
             </div>
             <div>
+              <dt className="text-slate-500">Closeout Deadline</dt>
+              <dd className="font-medium text-slate-900">{project.closureDeadline ?? "-"}</dd>
+            </div>
+            <div>
+              <dt className="text-slate-500">Travel / Visa Requirement</dt>
+              <dd className="font-medium text-slate-900">{travelRequirementLabels[project.travelRequirement ?? "non_immigration"]}</dd>
+            </div>
+            <div>
+              <dt className="text-slate-500">Opening Deadline</dt>
+              <dd className="font-medium text-slate-900">{project.openingDeadline ?? "-"}</dd>
+            </div>
+            <div>
               <dt className="text-slate-500">Current owner</dt>
               <dd className="font-medium text-slate-900">{project.currentResponsible ?? "-"}</dd>
             </div>
           </dl>
+          {canManageDeadlines === true && !project.closure ? (
+            <form action={updateOpeningDeadlineAction.bind(null, project.id)} className="mt-5 flex flex-wrap items-end gap-3">
+              <label className="block">
+                <span className="text-sm font-medium text-slate-700">Edit Opening Deadline</span>
+                <input name="openingDeadline" type="date" required defaultValue={project.openingDeadline}
+                  max={project.startDate ? getOpeningDeadline(project.startDate, project.travelRequirement ?? "non_immigration") : undefined}
+                  className="mt-1 rounded border border-slate-300 px-3 py-2 text-sm" />
+              </label>
+              <button type="submit" className="rounded bg-ise-maroon px-3 py-2 text-sm font-semibold text-white">Update Deadline</button>
+            </form>
+          ) : null}
+          {canManageDeadlines === true && !project.closure ? (
+            <form action={updateClosureDeadlineAction.bind(null, project.id)} className="mt-5 flex flex-wrap items-end gap-3 rounded border border-slate-200 bg-slate-50 p-3">
+              <label className="block">
+                <span className="text-sm font-medium text-slate-700">Edit Closeout Deadline</span>
+                <input
+                  name="closureDeadline"
+                  type="date"
+                  required
+                  defaultValue={project.closureDeadline ?? project.endDate ?? ""}
+                  className="mt-1 rounded border border-slate-300 px-3 py-2 text-sm"
+                />
+              </label>
+              <button className="rounded bg-ise-maroon px-3 py-2 text-sm font-semibold text-white">Update Deadline</button>
+            </form>
+          ) : null}
           {project.verifiedRequester ? (
             <div className="mt-5 rounded border border-emerald-200 bg-emerald-50 p-4 text-sm">
               <h4 className="font-semibold text-emerald-950">Verified Requester Identity</h4>

@@ -1,7 +1,8 @@
 import { z } from "zod";
+import { travelRequirements } from "./project-deadlines";
 import { STUDENT_EMAIL_DOMAIN, isValidStudentEmail, normalizeEmail } from "./student-registration";
 
-export const academicPrograms = ["ADME", "AERO", "ICE", "ROBOTICS&AI", "SEMI", "NANO"] as const;
+export const academicPrograms = ["ADME", "AERO", "ICE", "ISE", "ROBOTICS&AI", "SEMI", "NANO"] as const;
 export const projectTypeCategories = [
   "CSR Trip",
   "Open House",
@@ -44,8 +45,10 @@ export const projectRequestSchema = z
     abstract: z.string().trim().optional(),
     academicProgram: z
       .preprocess((value) => (value === "" ? undefined : value), z.enum(academicPrograms).optional()),
+    advisorId: z.string().uuid("Project advisor is required."),
+    travelRequirement: z.enum(travelRequirements),
     projectTypeCategory: z.enum(projectTypeCategories, {
-      errorMap: () => ({ message: "Project Type is required." })
+      error: "Project Type is required."
     }),
     projectTypeCustom: z.string().trim().max(120, "Specify Project Type must be 120 characters or fewer.").optional(),
     startDate: z.string().trim().min(1, "Start Date is required."),

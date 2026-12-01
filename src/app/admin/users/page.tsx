@@ -1,10 +1,12 @@
 import { updateProfileRoleAction } from "@/app/actions/projects";
 import { listProfiles } from "@/lib/data";
 import type { UserRole } from "@/lib/types";
+import { requirePageRole } from "@/lib/page-auth";
 
 const roles: UserRole[] = ["student", "staff", "approver", "admin"];
 
 export default async function AdminUsersPage() {
+  await requirePageRole(["admin"]);
   const profiles = await listProfiles();
 
   return (

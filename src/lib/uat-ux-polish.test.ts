@@ -9,10 +9,10 @@ const approvalStatusCard = readFileSync(join(process.cwd(), "src/components/appr
 const projectTable = readFileSync(join(process.cwd(), "src/components/project-table.tsx"), "utf8");
 
 describe("UAT UX polish source coverage", () => {
-  it("defaults Create Project dates using local calendar-month semantics", () => {
-    expect(createProjectForm).toContain("formatLocalDateInput(new Date())");
-    expect(createProjectForm).toContain("addOneCalendarMonth(formatLocalDateInput(new Date()))");
-    expect(createProjectForm).toContain("next.setDate(0)");
+  it("defaults Create Project dates using Bangkok calendar months and the opening lead time", () => {
+    expect(createProjectForm).toContain("getDefaultProjectStartDate");
+    expect(createProjectForm).toContain("shiftCalendarMonths");
+    expect(createProjectForm).toContain("bangkokDate()");
     expect(createProjectForm).toContain("endDateEdited");
     expect(createProjectForm).not.toContain("toISOString()");
   });

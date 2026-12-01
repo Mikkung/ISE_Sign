@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { CreateProjectForm } from "./create-project-form";
+import { listProjectAdvisors } from "@/lib/data";
 import { getAuthenticatedRequesterIdentity } from "@/lib/student-directory";
 
 export default async function NewProjectPage({
@@ -8,6 +9,7 @@ export default async function NewProjectPage({
   searchParams: Promise<{ error?: string }>;
 }) {
   const requester = await getAuthenticatedRequesterIdentity();
+  const advisors = await listProjectAdvisors();
   const { error } = await searchParams;
 
   return (
@@ -21,7 +23,7 @@ export default async function NewProjectPage({
           Confirm your authenticated requester identity, add project details, attach supporting files, then save a draft or submit.
         </p>
       </div>
-      <CreateProjectForm requester={requester} error={error} />
+      <CreateProjectForm advisors={advisors} requester={requester} error={error} />
     </div>
   );
 }

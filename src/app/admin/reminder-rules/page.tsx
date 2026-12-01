@@ -1,7 +1,9 @@
 import { updateDefaultReminderRuleAction } from "@/app/actions/admin";
 import { getDefaultReminderRule } from "@/lib/data";
+import { requirePageRole } from "@/lib/page-auth";
 
 export default async function AdminReminderRulesPage() {
+  await requirePageRole(["admin"]);
   const rule = await getDefaultReminderRule();
   const fields = [
     ["unopenedAfterDays", "Unopened after days", rule.unopenedAfterDays],

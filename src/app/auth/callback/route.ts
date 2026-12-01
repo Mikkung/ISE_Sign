@@ -14,7 +14,7 @@ export async function GET(request: Request) {
     return NextResponse.redirect(new URL("/login?error=Recovery%20link%20is%20invalid%20or%20expired", url.origin));
   }
 
-  const { error } = await supabase.auth.exchangeCodeForSession(code);
+  const { data, error } = await supabase.auth.exchangeCodeForSession(code);
 
   if (error) {
     return NextResponse.redirect(new URL("/login?error=Recovery%20link%20is%20invalid%20or%20expired", url.origin));
@@ -28,8 +28,10 @@ export async function GET(request: Request) {
     return NextResponse.redirect(new URL("/login", url.origin));
   }
 
-  if (next === "/update-password") {
-    return NextResponse.redirect(new URL(next, url.origin));
+  // Auth JS retains the recovery intent in the PKCE verifier even if `next` is lost.
+  const isRecovery = data && "redirectType" in data && data.redirectType === "recovery";
+  if (isRecovery || next === "/update-password") {
+    return NextResponse.redirect(new URL("/update-password", url.origin));
   }
 
   const { data: profile } = await supabase

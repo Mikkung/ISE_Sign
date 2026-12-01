@@ -1,8 +1,10 @@
 import Link from "next/link";
 import { listApprovalAssignments } from "@/lib/data";
+import { requirePageRole } from "@/lib/page-auth";
 import { formatBangkokDateTime, signatureRequirementLabel, waitingDurationLabel, workflowRoleLabel } from "@/lib/workflow-display";
 
 export default async function ApprovalsPage() {
+  await requirePageRole(["approver", "staff", "admin"]);
   const assignments = await listApprovalAssignments();
   const actionRequired = assignments.filter((assignment) => assignment.actionable);
   const upcoming = assignments.filter((assignment) => !assignment.actionable);

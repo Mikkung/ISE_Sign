@@ -1,6 +1,8 @@
 import { listAuditLogs } from "@/lib/data";
+import { requirePageRole } from "@/lib/page-auth";
 
 export default async function AdminAuditLogsPage() {
+  await requirePageRole(["admin"]);
   const logs = await listAuditLogs();
 
   return (

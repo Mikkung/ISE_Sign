@@ -1,7 +1,9 @@
 import { createWorkflowTemplateAction } from "@/app/actions/projects";
 import { listProjectTypes, listWorkflowTemplates } from "@/lib/data";
+import { requirePageRole } from "@/lib/page-auth";
 
 export default async function AdminWorkflowTemplatesPage() {
+  await requirePageRole(["admin"]);
   const [templates, projectTypes] = await Promise.all([listWorkflowTemplates(), listProjectTypes()]);
 
   return (

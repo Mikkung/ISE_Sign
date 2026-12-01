@@ -1,10 +1,11 @@
 "use server";
 
 import { redirect } from "next/navigation";
+import { headers } from "next/headers";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { findActiveStudentByEmail } from "@/lib/student-directory";
-import { getSiteUrl, safeInternalPath } from "@/lib/site-url";
+import { getPasswordRecoveryRedirect, safeInternalPath } from "@/lib/site-url";
 import {
   redirectPathForRole,
   validateRequesterEmail
@@ -98,26 +99,32 @@ export async function requestPasswordResetAction(formData: FormData) {
   const emailResult = validateRequesterEmail(formData.get("email"));
 
   if (!emailResult.ok) {
-    redirect(passwordRecoveryUrl({ resetSent: "1" }));
+    redirect(passwordRecoveryUrl({ resetError: "invalid_email" }));
   }
 
   const supabase = await createSupabaseServerClient();
 
   if (!supabase) {
-    redirect(passwordRecoveryUrl({ resetSent: "1" }));
+    redirect(passwordRecoveryUrl({ resetError: "unavailable" }));
   }
 
-  const redirectTo = `${getSiteUrl()}/auth/callback?next=/update-password`;
-  const { error } = await supabase.auth.resetPasswordForEmail(emailResult.email, {
-    redirectTo
-  });
+  let resetError: { status?: number; code?: string } | null = null;
+  try {
+    const requestHeaders = await headers();
+    const redirectTo = getPasswordRecoveryRedirect(requestHeaders.get("origin"));
+    const { error } = await supabase.auth.resetPasswordForEmail(emailResult.email, { redirectTo });
+    resetError = error;
+  } catch {
+    resetError = { code: "recovery_request_failed" };
+  }
 
-  if (error) {
+  if (resetError) {
     console.error("Password recovery email request failed", {
-      status: error.status,
-      code: error.code,
-      message: error.message
+      status: resetError.status,
+      code: resetError.code
     });
+    const rateLimited = resetError.status === 429 || resetError.code === "over_email_send_rate_limit";
+    redirect(passwordRecoveryUrl({ resetError: rateLimited ? "rate_limited" : "unavailable" }));
   }
 
   redirect(passwordRecoveryUrl({ resetSent: "1" }));
@@ -153,6 +160,9 @@ export async function updatePasswordAction(formData: FormData) {
   const { error } = await supabase.auth.updateUser({ password });
 
   if (error) {
+    if (error.code === "same_password") {
+      redirect(updatePasswordUrl({ error: "Choose a new password that is different from your current password." }));
+    }
     console.error("Password update failed", {
       status: error.status,
       code: error.code,
@@ -254,11 +264,15 @@ export async function verifyStudentLoginCodeAction(formData: FormData) {
     redirect(studentLoginUrl({ studentEmail: emailResult.email, codeSent: "1", studentError: "Requester sign-in is not configured.", ...(next ? { next } : {}) }));
   }
 
-  const { data: existingProfile } = await admin
+  const { data: existingProfile, error: profileLookupError } = await admin
     .from("profiles")
     .select("role, display_name, is_active")
     .eq("id", data.user.id)
     .maybeSingle();
+  if (profileLookupError || existingProfile?.is_active === false) {
+    await supabase.auth.signOut();
+    redirect(studentLoginUrl({ studentEmail: emailResult.email, codeSent: "1", studentError: studentOtpError, ...(next ? { next } : {}) }));
+  }
   const displayName = student
     ? `${student.firstName} ${student.lastName}`.trim()
     : String(existingProfile?.display_name ?? data.user.user_metadata?.display_name ?? emailResult.email.split("@")[0]);
@@ -267,9 +281,7 @@ export async function verifyStudentLoginCodeAction(formData: FormData) {
     {
       id: data.user.id,
       email: emailResult.email,
-      display_name: displayName,
-      role,
-      is_active: existingProfile?.is_active ?? true
+      display_name: displayName
     },
     { onConflict: "id" }
   );

@@ -2,11 +2,12 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { redirect } from "next/navigation";
 import { updateProjectAction } from "@/app/actions/projects";
-import { getProject } from "@/lib/data";
+import { getProject, listProjectAdvisors } from "@/lib/data";
 import { getProjectEditabilityForUser } from "@/lib/project-editability.server";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { academicPrograms, projectTypeCategories } from "@/lib/project-request-validation";
 import type { UserRole } from "@/lib/types";
+import { ProjectDateFields } from "@/components/project-date-fields";
 
 export default async function EditProjectPage({
   params,
@@ -18,6 +19,7 @@ export default async function EditProjectPage({
   const { projectId } = await params;
   const { error } = await searchParams;
   const project = await getProject(projectId);
+  const advisors = await listProjectAdvisors();
 
   if (!project) {
     notFound();
@@ -117,19 +119,29 @@ export default async function EditProjectPage({
           </select>
         </label>
         <label className="block">
+          <span className="text-sm font-medium text-slate-700">Project Advisor</span>
+          <select
+            name="advisorId"
+            defaultValue={project.advisor?.id ?? ""}
+            required
+            className="mt-1 w-full rounded border border-slate-300 px-3 py-2"
+          >
+            <option value="">Select a project advisor</option>
+            {advisors.map((advisor) => (
+              <option key={advisor.id} value={advisor.id}>
+                {advisor.displayName} ({advisor.primaryEmail})
+              </option>
+            ))}
+          </select>
+          {advisors.length === 0 ? (
+            <span className="mt-1 block text-sm text-red-700">Project advisors are not configured yet.</span>
+          ) : null}
+        </label>
+        <label className="block">
           <span className="text-sm font-medium text-slate-700">Specify Project Type</span>
           <input name="projectTypeCustom" defaultValue={project.projectTypeCustom ?? ""} maxLength={120} className="mt-1 w-full rounded border border-slate-300 px-3 py-2" />
         </label>
-        <div className="grid gap-4 md:grid-cols-2">
-          <label className="block">
-            <span className="text-sm font-medium text-slate-700">Start Date</span>
-            <input name="startDate" type="date" required defaultValue={project.startDate} className="mt-1 w-full rounded border border-slate-300 px-3 py-2" />
-          </label>
-          <label className="block">
-            <span className="text-sm font-medium text-slate-700">End Date</span>
-            <input name="endDate" type="date" required defaultValue={project.endDate} className="mt-1 w-full rounded border border-slate-300 px-3 py-2" />
-          </label>
-        </div>
+        <ProjectDateFields project={project} />
         <button className="rounded bg-ise-maroon px-4 py-2 text-sm font-semibold text-white">Save</button>
       </form>
     </div>

@@ -42,11 +42,11 @@ async function requireAdmin() {
 
   const { data: profile, error } = await supabase
     .from("profiles")
-    .select("role")
+    .select("role, is_active")
     .eq("id", user.id)
     .single();
 
-  if (error || profile?.role !== "admin") {
+  if (error || profile?.role !== "admin" || profile.is_active === false) {
     throw new Error("Admin role is required.");
   }
 

@@ -4,6 +4,7 @@ import { StudentCodeSubmitButton } from "@/app/login/student-code-submit-button"
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { isConfirmedStudentUser, redirectPathForRole } from "@/lib/student-registration";
 import type { UserRole } from "@/lib/types";
+import { safeInternalPath } from "@/lib/site-url";
 
 export default async function LoginPage({
   searchParams
@@ -18,7 +19,7 @@ export default async function LoginPage({
   }>;
 }) {
   const { error, studentError, studentEmail, codeSent, next, passwordUpdated } = await searchParams;
-  const safeNext = next?.startsWith("/") && !next.startsWith("//") ? next : "";
+  const safeNext = safeInternalPath(next);
   const supabase = await createSupabaseServerClient();
   const {
     data: { user }

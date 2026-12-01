@@ -6,9 +6,17 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { createDocumentHash, createVerificationCode } from "@/lib/certificates";
-import { completedDocumentType } from "@/lib/completed-documents";
+import { activitySummaryReportDocumentType, completedDocumentType } from "@/lib/completed-documents";
 import { certificationStatement } from "@/lib/constants";
 import { validateCancellationReason } from "@/lib/project-cancellation";
+import {
+  authorizedCleanupPaths,
+  createProjectUploadAuthorization,
+  matchesAuthorizedProjectFiles,
+  projectUploadFileSchema,
+  verifyProjectUploadAuthorization
+} from "@/lib/project-upload-authorization";
+import { bangkokDate, getClosureDeadline, getOpeningDeadline, getProjectOpeningError, travelRequirements } from "@/lib/project-deadlines";
 import { getStaleProjectEditMessage } from "@/lib/project-editability";
 import { getProjectEditabilityForUser, getStudentWorkflowEditabilityForUser } from "@/lib/project-editability.server";
 import {
@@ -19,6 +27,7 @@ import {
 import {
   allowedAttachmentMimeTypes,
   getProjectAttachments,
+  isDateOnly,
   maxAttachmentBytes,
   normalizeProjectType,
   projectAttachmentFieldName,
@@ -174,6 +183,8 @@ const directProjectUploadSchema = z.object({
   title: z.string(),
   abstract: z.string().optional(),
   academicProgram: z.string().optional(),
+  advisorId: uuidSchema,
+  travelRequirement: z.enum(travelRequirements),
   projectTypeCategory: z.string(),
   projectTypeCustom: z.string().optional(),
   startDate: z.string(),
@@ -184,6 +195,7 @@ const directProjectUploadSchema = z.object({
 
 const finalizeProjectUploadSchema = directProjectUploadSchema.extend({
   projectId: uuidSchema,
+  uploadAuthorization: z.string().min(1).max(32_000),
   files: z.array(preparedProjectAttachmentSchema).max(12)
 });
 
@@ -192,6 +204,8 @@ function parseDirectProjectPayload(input: z.infer<typeof directProjectUploadSche
     title: input.title,
     abstract: input.abstract,
     academicProgram: input.academicProgram,
+    advisorId: input.advisorId,
+    travelRequirement: input.travelRequirement,
     projectTypeCategory: input.projectTypeCategory,
     projectTypeCustom: input.projectTypeCustom,
     startDate: input.startDate,
@@ -279,6 +293,10 @@ async function getCurrentProfile(supabase: Awaited<ReturnType<typeof requireSupa
     throw new Error("Your authenticated user does not have a public profile yet.");
   }
 
+  if (data.is_active === false) {
+    throw new Error("Your profile is inactive.");
+  }
+
   return {
     user,
     profile: data as {
@@ -317,6 +335,30 @@ async function assertStaffCanManageProject(
 
   if (error || data !== true) {
     throw new Error(error?.message ?? "You are not authorized to manage this project.");
+  }
+}
+
+async function requireActiveProjectAdvisor(
+  supabase: Awaited<ReturnType<typeof requireSupabase>>,
+  advisorId: string
+) {
+  const { data, error } = await supabase
+    .from("ise_project_advisors")
+    .select("id")
+    .eq("id", advisorId)
+    .eq("active", true)
+    .maybeSingle();
+
+  if (error) {
+    console.error("Project advisor validation failed", {
+      code: error.code,
+      message: error.message
+    });
+    throw new Error("Project advisors are not configured. Apply the latest migration and try again.");
+  }
+
+  if (!data) {
+    throw new Error("Choose an active project advisor.");
   }
 }
 
@@ -409,18 +451,18 @@ async function cleanupFailedNewProject(input: {
   storagePaths: string[];
   supabase: Awaited<ReturnType<typeof requireSupabase>>;
   userId: string;
+  createdProject: boolean;
 }) {
+  if (!input.createdProject) return;
   try {
-    if (input.storagePaths.length > 0) {
-      await input.supabase.storage.from("project-documents").remove(input.storagePaths);
-    }
-
     const admin = createSupabaseAdminClient();
-
-    if (admin) {
-      await admin.from("projects").delete().eq("id", input.projectId).eq("student_id", input.userId);
-    } else {
-      await input.supabase.from("projects").delete().eq("id", input.projectId).eq("student_id", input.userId);
+    const cleanupClient = admin ?? input.supabase;
+    const { data: deleted, error } = await cleanupClient.from("projects").delete()
+      .eq("id", input.projectId).eq("student_id", input.userId).eq("status", "draft").select("id");
+    if (error) throw error;
+    if (deleted?.length && input.storagePaths.length > 0) {
+      const { error: storageError } = await cleanupClient.storage.from("project-documents").remove(input.storagePaths);
+      if (storageError) throw storageError;
     }
   } catch (cleanupError) {
     console.error("Project creation cleanup failed", {
@@ -961,10 +1003,23 @@ export async function prepareProjectUploadAction(input: z.infer<typeof directPro
   }
 
   const supabase = await requireSupabase();
-  await requireAuthenticatedStudentRequester(
+  const { user, requester } = await requireAuthenticatedStudentRequester(
     supabase,
     newProjectUrl({ error: requesterIdentityErrorMessage })
   );
+
+  const openingError = getProjectOpeningError({ ...payloadResult.data, role: requester.role });
+  if (openingError) return { ok: false as const, message: openingError };
+
+  try {
+    await requireActiveProjectAdvisor(supabase, payloadResult.data.advisorId);
+  } catch (error) {
+    return {
+      ok: false as const,
+      message: error instanceof Error ? error.message : "Choose an active project advisor."
+    };
+  }
+
   const admin = createSupabaseAdminClient();
 
   if (!admin) {
@@ -999,19 +1054,21 @@ export async function prepareProjectUploadAction(input: z.infer<typeof directPro
     });
   }
 
-  return { ok: true as const, projectId, files };
+  const uploadAuthorization = createProjectUploadAuthorization({
+    userId: user.id, projectId, files: files.map((file) => projectUploadFileSchema.parse(file))
+  }, process.env.SUPABASE_SERVICE_ROLE_KEY!);
+  return { ok: true as const, projectId, files, uploadAuthorization };
 }
 
-export async function cleanupPreparedProjectUploadAction(input: { projectId: string; storagePaths: string[] }) {
-  const parsedProjectId = uuidSchema.safeParse(input.projectId);
-  const storagePaths = Array.isArray(input.storagePaths) ? [...new Set(input.storagePaths.map(String))] : [];
-
-  if (!parsedProjectId.success || storagePaths.length === 0) {
-    return { ok: true as const };
-  }
+export async function cleanupPreparedProjectUploadAction(input: { projectId: string; storagePaths: string[]; uploadAuthorization: string }) {
+  const parsed = z.object({
+    projectId: uuidSchema, storagePaths: z.array(z.string().min(1).max(700)).max(12),
+    uploadAuthorization: z.string().min(1).max(32_000)
+  }).safeParse(input);
+  if (!parsed.success) return { ok: false as const, message: "Invalid upload cleanup request." };
 
   const supabase = await requireSupabase();
-  await requireAuthenticatedStudentRequester(
+  const { user } = await requireAuthenticatedStudentRequester(
     supabase,
     newProjectUrl({ error: requesterIdentityErrorMessage })
   );
@@ -1021,7 +1078,22 @@ export async function cleanupPreparedProjectUploadAction(input: { projectId: str
     return { ok: false as const, message: "Server-side cleanup access is not configured." };
   }
 
-  const scopedPaths = storagePaths.filter((path) => path.startsWith(`${parsedProjectId.data}/`));
+  const manifest = verifyProjectUploadAuthorization({
+    token: parsed.data.uploadAuthorization, userId: user.id, projectId: parsed.data.projectId,
+    allowExpiredCleanup: true
+  }, process.env.SUPABASE_SERVICE_ROLE_KEY ?? "");
+  const scopedPaths = manifest ? authorizedCleanupPaths(manifest, parsed.data.storagePaths) : null;
+  if (!scopedPaths) return { ok: false as const, message: "Upload cleanup is not authorized." };
+
+  const { data: project, error: projectError } = await admin.from("projects")
+    .select("id").eq("id", parsed.data.projectId).maybeSingle();
+  const { data: versions, error: versionError } = scopedPaths.length
+    ? await admin.from("project_document_versions").select("id")
+      .eq("storage_bucket", "project-documents").in("storage_path", scopedPaths).limit(1)
+    : { data: [], error: null };
+  if (projectError || versionError || project || versions?.length) {
+    return { ok: false as const, message: "Saved project documents cannot be removed by upload cleanup." };
+  }
 
   if (scopedPaths.length === 0) {
     return { ok: true as const };
@@ -1031,7 +1103,7 @@ export async function cleanupPreparedProjectUploadAction(input: { projectId: str
 
   if (error) {
     console.error("Prepared project upload cleanup failed", {
-      projectId: parsedProjectId.data,
+      projectId: parsed.data.projectId,
       objectCount: scopedPaths.length,
       message: error.message
     });
@@ -1080,7 +1152,21 @@ export async function finalizeProjectUploadAction(input: z.infer<typeof finalize
     return { ok: false as const, message: "Server-side storage verification access is not configured." };
   }
 
+  const manifest = verifyProjectUploadAuthorization({
+    token: parsedInput.data.uploadAuthorization, userId: user.id, projectId: parsedInput.data.projectId
+  }, process.env.SUPABASE_SERVICE_ROLE_KEY ?? "");
+  if (!manifest || !matchesAuthorizedProjectFiles(manifest, parsedInput.data.files)) {
+    return { ok: false as const, message: "Upload authorization is invalid or expired. Select your files and try again." };
+  }
+  const { data: existingProject, error: existingProjectError } = await admin.from("projects")
+    .select("id").eq("id", parsedInput.data.projectId).maybeSingle();
+  if (existingProjectError || existingProject) {
+    return { ok: false as const, message: "This upload cannot create a project that already exists." };
+  }
+
   const payload = payloadResult.data;
+  const openingError = getProjectOpeningError({ ...payload, role: requester.role });
+  if (openingError) return { ok: false as const, message: openingError };
   const projectType = normalizeProjectType({
     category: payload.projectTypeCategory,
     custom: payload.projectTypeCustom
@@ -1089,8 +1175,11 @@ export async function finalizeProjectUploadAction(input: z.infer<typeof finalize
   const projectId = parsedInput.data.projectId;
   const uploadedStoragePaths = parsedInput.data.files.map((file) => file.storagePath);
   const verifiedFiles = [];
+  let createdProject = false;
 
   try {
+    await requireActiveProjectAdvisor(supabase, payload.advisorId);
+
     for (const file of parsedInput.data.files) {
       if (!isExpectedProjectStoragePath({ projectId, documentId: file.documentId, storagePath: file.storagePath })) {
         throw new Error("Uploaded file path is not project-scoped.");
@@ -1128,8 +1217,11 @@ export async function finalizeProjectUploadAction(input: z.infer<typeof finalize
         project_type_category: projectType.category,
         project_type_custom: projectType.custom,
         academic_program: payload.academicProgram ?? null,
+        advisor_id: payload.advisorId,
+        travel_requirement: payload.travelRequirement,
         start_date: payload.startDate,
         end_date: payload.endDate,
+        closure_deadline: getClosureDeadline(payload.endDate),
         student_id: user.id,
         requester_id: user.id,
         status: "draft",
@@ -1149,6 +1241,8 @@ export async function finalizeProjectUploadAction(input: z.infer<typeof finalize
     if (error) {
       throw new Error(error.message);
     }
+
+    createdProject = true;
 
     for (const file of verifiedFiles) {
       const { error: documentError } = await supabase
@@ -1206,8 +1300,8 @@ export async function finalizeProjectUploadAction(input: z.infer<typeof finalize
   } catch (error) {
     const reason = error instanceof Error ? error.message : "Unknown error";
 
-    await audit(supabase, user.id, "project.create_failed", "project", projectId, { reason });
-    await cleanupFailedNewProject({ projectId, storagePaths: uploadedStoragePaths, supabase, userId: user.id });
+    if (createdProject) await audit(supabase, user.id, "project.create_failed", "project", projectId, { reason });
+    await cleanupFailedNewProject({ projectId, storagePaths: uploadedStoragePaths, supabase, userId: user.id, createdProject });
 
     if (isRequesterIdentityDatabaseError(reason)) {
       return { ok: false as const, message: requesterIdentityErrorMessage };
@@ -1247,6 +1341,8 @@ export async function createProjectAction(formData: FormData) {
   }
 
   const payload = payloadResult.data;
+  const openingError = getProjectOpeningError({ ...payload, role: requester.role });
+  if (openingError) redirect(newProjectUrl({ error: openingError }));
   const attachments = diagnosticAttachments;
   const attachmentValidation = validateProjectAttachments({
     files: attachments,
@@ -1264,8 +1360,11 @@ export async function createProjectAction(formData: FormData) {
   const now = new Date().toISOString();
   const projectId = randomUUID();
   const uploadedStoragePaths: string[] = [];
+  let createdProject = false;
 
   try {
+    await requireActiveProjectAdvisor(supabase, payload.advisorId);
+
     const { error } = await supabase
       .from("projects")
       .insert({
@@ -1276,8 +1375,11 @@ export async function createProjectAction(formData: FormData) {
         project_type_category: projectType.category,
         project_type_custom: projectType.custom,
         academic_program: payload.academicProgram ?? null,
+        advisor_id: payload.advisorId,
+        travel_requirement: payload.travelRequirement,
         start_date: payload.startDate,
         end_date: payload.endDate,
+        closure_deadline: getClosureDeadline(payload.endDate),
         student_id: user.id,
         requester_id: user.id,
         status: "draft",
@@ -1298,6 +1400,7 @@ export async function createProjectAction(formData: FormData) {
       throw new Error(error.message);
     }
 
+    createdProject = true;
     for (const file of attachments) {
       const uploaded = await uploadProjectAttachment({ supabase, userId: user.id, projectId, file });
       uploadedStoragePaths.push(uploaded.storagePath);
@@ -1330,7 +1433,7 @@ export async function createProjectAction(formData: FormData) {
     await audit(supabase, user.id, "project.create_failed", "project", projectId, {
       reason
     });
-    await cleanupFailedNewProject({ projectId, storagePaths: uploadedStoragePaths, supabase, userId: user.id });
+    await cleanupFailedNewProject({ projectId, storagePaths: uploadedStoragePaths, supabase, userId: user.id, createdProject });
 
     if (isRequesterIdentityDatabaseError(reason)) {
       redirect(newProjectUrl({ error: requesterIdentityErrorMessage }));
@@ -1357,7 +1460,7 @@ export async function updateProjectAction(projectId: string, formData: FormData)
 
   const { data: project, error: projectError } = await supabase
     .from("projects")
-    .select("id, student_id, requester_id, status")
+    .select("id, student_id, requester_id, status, start_date, travel_requirement, opening_deadline, submitted_at")
     .eq("id", projectId)
     .maybeSingle();
 
@@ -1386,13 +1489,34 @@ export async function updateProjectAction(projectId: string, formData: FormData)
     redirect(projectEditUrl(projectId, { error: getStaleProjectEditMessage(editability.reason) }));
   }
 
-  const payload = z
-    .preprocess((value) => ({ ...(value as Record<string, unknown>), intent: "draft" }), projectRequestSchema)
-    .parse(Object.fromEntries(formData));
+  const parsed = projectRequestSchema.safeParse({ ...Object.fromEntries(formData), intent: "draft" });
+  if (!parsed.success) {
+    redirect(projectEditUrl(projectId, { error: parsed.error.issues[0]?.message ?? "Check the project details." }));
+  }
+  const payload = parsed.data;
+  if (!project.submitted_at || project.start_date !== payload.startDate || project.travel_requirement !== payload.travelRequirement) {
+    const openingError = getProjectOpeningError({
+      ...payload, role: profile.role,
+      openingDeadline: project.start_date === payload.startDate && project.travel_requirement === payload.travelRequirement
+        || project.start_date && project.opening_deadline !== getOpeningDeadline(project.start_date, project.travel_requirement)
+        ? project.opening_deadline : undefined,
+      today: project.submitted_at ? bangkokDate(new Date(project.submitted_at)) : undefined
+    });
+    if (openingError) redirect(projectEditUrl(projectId, { error: openingError }));
+  }
   const projectType = normalizeProjectType({
     category: payload.projectTypeCategory,
     custom: payload.projectTypeCustom
   });
+
+  try {
+    await requireActiveProjectAdvisor(supabase, payload.advisorId);
+  } catch (error) {
+    redirect(projectEditUrl(projectId, {
+      error: error instanceof Error ? error.message : "Choose an active project advisor."
+    }));
+  }
+
   const updateClient = createSupabaseAdminClient() ?? supabase;
   const { error } = await updateClient
     .from("projects")
@@ -1400,6 +1524,8 @@ export async function updateProjectAction(projectId: string, formData: FormData)
       title: payload.title,
       abstract: payload.abstract ?? "",
       academic_program: payload.academicProgram ?? null,
+      advisor_id: payload.advisorId,
+      travel_requirement: payload.travelRequirement,
       project_type_category: projectType.category,
       project_type_custom: projectType.custom,
       start_date: payload.startDate,
@@ -1700,6 +1826,246 @@ export async function uploadCompletedDocumentAction(projectId: string, formData:
   redirect(projectUrl(projectId, { message: "Completed document uploaded." }));
 }
 
+export async function updateClosureDeadlineAction(projectId: string, formData: FormData) {
+  uuidSchema.parse(projectId);
+  const supabase = await requireSupabase();
+  const { user, profile } = await getCurrentProfile(supabase);
+
+  if (profile.is_active === false || !["staff", "admin"].includes(profile.role)) {
+    redirect("/unauthorized");
+  }
+
+  const { data: canManage } = await supabase.rpc("can_manage_project_deadlines", { p_project_id: projectId });
+  if (canManage !== true) redirect("/unauthorized");
+
+  const closureDeadline = z.string().trim().parse(formData.get("closureDeadline"));
+
+  if (!isDateOnly(closureDeadline)) {
+    redirect(projectUrl(projectId, { error: "Closeout deadline must be a valid date." }));
+  }
+
+  const { data: project, error: projectError } = await supabase
+    .from("projects")
+    .select("id")
+    .eq("id", projectId)
+    .maybeSingle();
+
+  if (projectError) {
+    throw new Error(projectError.message);
+  }
+
+  if (!project) {
+    redirect(projectUrl(projectId, { error: "Project not found." }));
+  }
+
+  const { error } = await supabase
+    .from("projects")
+    .update({ closure_deadline: closureDeadline, updated_at: new Date().toISOString() })
+    .eq("id", projectId);
+
+  if (error) {
+    throw new Error(error.message);
+  }
+
+  await audit(supabase, user.id, "project.closure_deadline_updated", "project", projectId, {
+    closureDeadline
+  });
+  revalidatePath(`/projects/${projectId}`);
+  revalidatePath("/dashboard");
+  redirect(projectUrl(projectId, { message: "Closeout deadline updated." }));
+}
+
+export async function updateOpeningDeadlineAction(projectId: string, formData: FormData) {
+  uuidSchema.parse(projectId);
+  const supabase = await requireSupabase();
+  const { user, profile } = await getCurrentProfile(supabase);
+  const { data: canManage } = await supabase.rpc("can_manage_project_deadlines", { p_project_id: projectId });
+  if (profile.is_active === false || canManage !== true) redirect("/unauthorized");
+  const deadline = String(formData.get("openingDeadline") ?? "").trim();
+  const { data: project, error } = await supabase.from("projects")
+    .select("start_date, travel_requirement").eq("id", projectId).single();
+  if (error || !project?.start_date) redirect(projectUrl(projectId, { error: "Project dates are unavailable." }));
+  if (!isDateOnly(deadline) || deadline > getOpeningDeadline(project.start_date, project.travel_requirement)) {
+    redirect(projectUrl(projectId, { error: "Opening deadline must preserve the required 2 or 4 month lead time." }));
+  }
+  const { error: updateError } = await supabase.from("projects")
+    .update({ opening_deadline: deadline }).eq("id", projectId);
+  if (updateError) redirect(projectUrl(projectId, { error: "The opening deadline could not be updated." }));
+  await audit(supabase, user.id, "project.opening_deadline_updated", "project", projectId, { openingDeadline: deadline });
+  revalidatePath(`/projects/${projectId}`);
+  redirect(projectUrl(projectId, { message: "Opening deadline updated." }));
+}
+
+export async function closeProjectAction(projectId: string, formData: FormData) {
+  uuidSchema.parse(projectId);
+  const supabase = await requireSupabase();
+  await requireCurrentUser(supabase);
+  const { error } = await supabase.rpc("close_project", {
+    p_project_id: projectId,
+    p_activity_confirmed: formData.get("activityConfirmed") === "on",
+    p_finance_confirmed: formData.get("financeConfirmed") === "on"
+  });
+  if (error) {
+    console.error("Project closure failed", { projectId, code: error.code, message: error.message });
+    const knownErrors = [
+      "Only the project requester can close this project.",
+      "Project closure is available only after approval is completed.",
+      "The activity must end before the project can be closed.",
+      "The project closure deadline has passed. Contact the responsible staff or an admin.",
+      "Complete both closure confirmations before closing the project.",
+      "Upload the activity summary report before closing the project."
+    ];
+    redirect(projectUrl(projectId, { error: knownErrors.includes(error.message) ? error.message : "Project closure could not be saved. Please try again." }));
+  }
+  revalidatePath(`/projects/${projectId}`);
+  revalidatePath("/projects");
+  revalidatePath("/dashboard");
+  redirect(projectUrl(projectId, { message: "Project closed successfully." }));
+}
+
+export async function uploadActivitySummaryReportAction(projectId: string, formData: FormData) {
+  uuidSchema.parse(projectId);
+  const supabase = await requireSupabase();
+  const { user, profile } = await getCurrentProfile(supabase);
+
+  if (profile.is_active === false) {
+    redirect("/unauthorized");
+  }
+
+  await assertProjectAccess(supabase, projectId);
+
+  const { data: project, error: projectError } = await supabase
+    .from("projects")
+    .select("id, title, status, student_id, requester_id, project_closures(project_id)")
+    .eq("id", projectId)
+    .maybeSingle();
+
+  if (projectError) {
+    throw new Error(projectError.message);
+  }
+
+  const ownerId = (project?.requester_id as string | null) ?? (project?.student_id as string | null);
+
+  if (!project || ownerId !== user.id) {
+    redirect("/unauthorized");
+  }
+
+  if (project.status !== "completed") {
+    redirect(projectUrl(projectId, { error: "The activity summary report can be uploaded only after approval is completed." }));
+  }
+
+  if (Array.isArray(project.project_closures) ? project.project_closures.length > 0 : Boolean(project.project_closures)) {
+    redirect(projectUrl(projectId, { error: "This project is already closed." }));
+  }
+
+  const file = formData.get("file");
+
+  if (!(file instanceof File) || file.size === 0) {
+    redirect(projectUrl(projectId, { error: "Choose an activity summary report to upload." }));
+  }
+
+  if (file.size > maxAttachmentBytes) {
+    redirect(projectUrl(projectId, { error: "Activity summary report must be 50 MB or smaller." }));
+  }
+
+  const mimeType = file.type || "application/octet-stream";
+
+  if (!allowedAttachmentMimeTypes.includes(mimeType as (typeof allowedAttachmentMimeTypes)[number])) {
+    redirect(projectUrl(projectId, { error: "Activity summary report file type is not allowed." }));
+  }
+
+  const bytes = Buffer.from(await file.arrayBuffer());
+  const sha256Hash = createDocumentHash(bytes);
+  const { data: existingDocument, error: existingDocumentError } = await supabase
+    .from("project_documents")
+    .select("id")
+    .eq("project_id", projectId)
+    .eq("document_type", activitySummaryReportDocumentType)
+    .maybeSingle();
+
+  if (existingDocumentError) {
+    throw new Error(existingDocumentError.message);
+  }
+
+  let documentId = existingDocument?.id as string | undefined;
+
+  if (!documentId) {
+    documentId = randomUUID();
+    const { error } = await supabase
+      .from("project_documents")
+      .insert({ id: documentId, project_id: projectId, document_type: activitySummaryReportDocumentType });
+
+    if (error) {
+      throw new Error(error.message);
+    }
+  }
+
+  const { data: latestVersion, error: latestVersionError } = await supabase
+    .from("project_document_versions")
+    .select("version_number")
+    .eq("document_id", documentId)
+    .order("version_number", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+
+  if (latestVersionError) {
+    throw new Error(latestVersionError.message);
+  }
+
+  const versionNumber = (latestVersion?.version_number ?? 0) + 1;
+  const storagePath = `${projectId}/${documentId}/summary-report-v${versionNumber}-${randomUUID()}-${sanitizeFilename(file.name)}`;
+  const { error: uploadError } = await supabase.storage
+    .from("project-documents")
+    .upload(storagePath, bytes, {
+      contentType: mimeType,
+      upsert: false
+    });
+
+  if (uploadError) {
+    throw new Error(uploadError.message);
+  }
+
+  const { data: versionRow, error: versionError } = await supabase
+    .from("project_document_versions")
+    .insert({
+      document_id: documentId,
+      version_number: versionNumber,
+      storage_bucket: "project-documents",
+      storage_path: storagePath,
+      original_file_name: file.name,
+      mime_type: mimeType,
+      file_size: file.size,
+      sha256_hash: sha256Hash,
+      active: true,
+      uploaded_by: user.id
+    })
+    .select("id")
+    .single();
+
+  if (versionError) {
+    await supabase.storage.from("project-documents").remove([storagePath]);
+    throw new Error(versionError.message);
+  }
+
+  await supabase
+    .from("project_document_versions")
+    .update({ active: false })
+    .eq("document_id", documentId)
+    .eq("active", true)
+    .neq("id", versionRow.id);
+
+  await audit(supabase, user.id, "document.activity_summary_report_uploaded", "project", projectId, {
+    documentId,
+    documentVersionId: versionRow.id,
+    versionNumber,
+    sha256Hash
+  });
+
+  revalidatePath(`/projects/${projectId}`);
+  revalidatePath(`/projects/${projectId}/documents`);
+  redirect(projectUrl(projectId, { message: "Activity summary report uploaded." }));
+}
+
 export async function submitProjectAction(projectId: string) {
   uuidSchema.parse(projectId);
   const supabase = await requireSupabase();
@@ -1717,7 +2083,7 @@ export async function submitProjectAction(projectId: string) {
 
   const { data: project, error: projectError } = await supabase
     .from("projects")
-    .select("id, student_id, requester_id, status, submitted_at")
+    .select("id, student_id, requester_id, status, submitted_at, advisor_id, start_date, travel_requirement, opening_deadline")
     .eq("id", projectId)
     .maybeSingle();
 
@@ -1730,6 +2096,19 @@ export async function submitProjectAction(projectId: string) {
 
   if (!project || requesterOwnerId !== user.id) {
     redirect(projectDocumentsUrl(projectId, { error: "You can only submit your own project." }));
+  }
+
+  if (!project.advisor_id) {
+    redirect(projectDocumentsUrl(projectId, { error: "Choose a project advisor before submitting this project." }));
+  }
+
+  if (!project.submitted_at) {
+    if (!project.start_date) redirect(projectEditUrl(projectId, { error: "Set the activity dates before submitting." }));
+    const openingError = getProjectOpeningError({
+      role: requester.role, startDate: project.start_date,
+      travelRequirement: project.travel_requirement, openingDeadline: project.opening_deadline
+    });
+    if (openingError) redirect(projectDocumentsUrl(projectId, { error: openingError }));
   }
 
   const now = new Date().toISOString();
@@ -2421,7 +2800,8 @@ export async function activateWorkflowAction(projectId: string) {
 export async function markAssignmentOpenedAction(assignmentId: string) {
   uuidSchema.parse(assignmentId);
   const supabase = await requireSupabase();
-  const { user } = await getCurrentProfile(supabase);
+  const { user, profile } = await getCurrentProfile(supabase);
+  requireRole(profile.role, ["approver", "staff", "admin"]);
   const now = new Date().toISOString();
   const { data: assignment, error: readError } = await supabase
     .from("workflow_assignments")
@@ -2924,6 +3304,7 @@ export async function approvalDecisionAction(assignmentId: string, formData: For
   const confirmed = formData.get("certify") === "on";
   const supabase = await requireSupabase();
   const { user, profile } = await getCurrentProfile(supabase);
+  requireRole(profile.role, ["approver", "staff", "admin"]);
 
   let projectId: string;
 

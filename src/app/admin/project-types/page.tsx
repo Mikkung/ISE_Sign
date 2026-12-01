@@ -1,7 +1,9 @@
 import { createProjectTypeAction } from "@/app/actions/admin";
 import { listProjectTypes } from "@/lib/data";
+import { requirePageRole } from "@/lib/page-auth";
 
 export default async function AdminProjectTypesPage() {
+  await requirePageRole(["admin"]);
   const projectTypes = await listProjectTypes();
 
   return (
