@@ -2,7 +2,18 @@
 node_modules
 .env
 .env*.local
+.env.*
+!.env.example
 coverage
 dist
 *.tsbuildinfo
 supabase/.temp/
+
+# Retain local generated artifacts, but do not include them in release source.
+.npm-cache/
+presentation-build/
+.codex/presentation-build/
+docs/ISE_Sign_System_Presentation.pptx
+package-DESKTOP-LS4UT3U.json
+package-lock-DESKTOP-LS4UT3U.json
+eslint.config-DESKTOP-LS4UT3U.mjs
