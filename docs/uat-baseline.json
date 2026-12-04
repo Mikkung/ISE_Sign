@@ -1,0 +1,21 @@
+{
+  "baselineCommit": "5d30ee9e07f0fae4950899e89184b4c2ee16f8a9",
+  "scope": "Isolated authenticated browser UAT with synthetic records, local Supabase and Mailpit. No production execution.",
+  "checks": [
+    "Student OTP through Mailpit and real login",
+    "Student creates and submits PDF",
+    "Admin password login, private PDF preview and claim",
+    "Request revision and student resubmits revised PDF",
+    "Assigned admin passes initial review",
+    "Configure, save and activate assigned signature workflow",
+    "Assigned approver opens PDF and signs",
+    "Certificate matches signed document version",
+    "Requester uploads report and closes after simulated activity date"
+  ],
+  "result": "passed",
+  "truncatePrivilegeTest": {
+    "revokedExistingGrants": 53,
+    "comparedPrivileges": 651,
+    "futureDefaultsPassed": true
+  }
+}

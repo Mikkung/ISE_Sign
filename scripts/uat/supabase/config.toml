@@ -1,0 +1,45 @@
+project_id = "ise-portable-uat"
+
+[api]
+port = 57321
+schemas = ["public", "graphql_public"]
+
+[db]
+port = 57322
+shadow_port = 57320
+major_version = 17
+
+[db.seed]
+enabled = false
+
+[studio]
+enabled = false
+
+[local_smtp]
+enabled = true
+port = 57324
+
+[storage]
+enabled = true
+file_size_limit = "50MiB"
+
+[auth]
+site_url = "http://127.0.0.1:3070"
+additional_redirect_urls = ["http://127.0.0.1:3070/auth/callback"]
+
+[auth.email]
+enable_confirmations = true
+
+[auth.email.template.magic_link]
+subject = "ISE local sign-in code"
+content_path = "./supabase/otp.html"
+
+[auth.email.template.confirmation]
+subject = "ISE local sign-in code"
+content_path = "./supabase/otp.html"
+
+[edge_runtime]
+enabled = false
+
+[analytics]
+enabled = false

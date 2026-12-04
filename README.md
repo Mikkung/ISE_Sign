@@ -37,8 +37,10 @@ Without Supabase environment variables, the app builds and renders empty databas
 
 ## Local Development
 
+For Codex Cloud, Codespaces, or isolated authenticated UAT, start with the [development handoff](docs/HANDOFF.md).
+
 ```bash
-npm install
+npm ci
 cp .env.example .env.local
 npm run dev
 ```
@@ -69,7 +71,7 @@ Inspect linked migration history before considering any database changes:
 supabase migration list --linked
 ```
 
-Local migration files are `supabase/migrations/001` through `017`.
+Local migration files are `supabase/migrations/001` through `021`. Migration 021 is locally verified and not applied to production.
 Never edit or reapply an applied migration. Database pushes, seeds and data-writing verification require separate authorization and must not target production during stabilization.
 If linked inspection is denied, the project owner can run [the read-only inspection SQL](docs/stabilization-readonly-inspection.sql).
 API schema presence does not prove migration history, function bodies or RLS definitions match.

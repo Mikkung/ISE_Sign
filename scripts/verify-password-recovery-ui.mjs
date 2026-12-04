@@ -2,10 +2,11 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { browserLaunchOptions } from "./browser-launch-options.mjs";
 
 const { chromium } = createRequire(join(tmpdir(), "ise-browser-check", "package.json"))("playwright");
 const baseUrl = process.env.PASSWORD_CHECK_URL ?? "http://127.0.0.1:3001";
-const browser = await chromium.launch({ executablePath: "C:/Program Files/Google/Chrome/Application/chrome.exe", headless: true });
+const browser = await chromium.launch(browserLaunchOptions());
 try {
   const page = await browser.newPage();
   let postCount = 0;

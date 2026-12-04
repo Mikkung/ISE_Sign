@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { createClient } from "@supabase/supabase-js";
 import { createServerClient } from "@supabase/ssr";
 import { PDFDocument } from "pdf-lib";
+import { browserLaunchOptions } from "./browser-launch-options.mjs";
 
 process.loadEnvFile(".env.local");
 const { assertWriteTestAuthorization } = await import("./runtime-test-safety.mjs");
@@ -145,7 +146,7 @@ try {
   if (process.argv.includes("--browser")) {
     stage = "browser project creation";
     const { chromium } = createRequire(join(tmpdir(), "ise-browser-check", "package.json"))("playwright");
-    browser = await chromium.launch({ executablePath: "C:/Program Files/Google/Chrome/Application/chrome.exe", headless: true });
+    browser = await chromium.launch(browserLaunchOptions());
     const context = await browser.newContext();
     await context.addCookies(Array.from(owner.jar, ([name, value]) => ({ name, value, url: baseUrl })));
     const page = await context.newPage();

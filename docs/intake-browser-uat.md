@@ -35,7 +35,7 @@ npm install --prefix "$env:TEMP/ise-intake-browser-tools" --no-save --ignore-scr
 node scripts/verify-intake-ui.mjs
 ```
 
-The script uses locally installed `react`, `react-dom`, `tailwindcss` and `postcss` and installed Chrome (`channel: chrome`). When TEMP tooling lives elsewhere, set `INTAKE_BROWSER_TOOLS` to that directory; it must contain `node_modules/playwright` and `node_modules/esbuild`. No `.env` file is loaded or needed by the script.
+The script uses locally installed `react`, `react-dom`, `tailwindcss` and `postcss`, plus Playwright Chromium. Install Chromium with the tooling directory's `playwright` CLI, or set `ISE_BROWSER_CHANNEL=chrome` to use installed Chrome. When TEMP tooling lives elsewhere, set `INTAKE_BROWSER_TOOLS` to that directory; it must contain `node_modules/playwright` and `node_modules/esbuild`. No `.env` file is loaded or needed by the script. For the full authenticated browser flow, see [the handoff](HANDOFF.md).
 
 The harness bundles the actual intake components and shared workflow editor. Build-time shims replace the intake Server Action module, data-module page-size constant and Next Link. The source components are not rewritten. It serves only on an automatically selected `127.0.0.1` port, with GET/HEAD-only responses, and closes the browser/server on completion. All browser requests outside that exact loopback origin are blocked. Form actions append in-memory fixture events and never invoke Supabase or send mail. A readable synthetic image substitutes for the secured document response; it is not a real student's document or a test of signed URL authorization.
 

@@ -10,7 +10,11 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run --root . --environment node src/lib",
-    "test:watch": "vitest --root . --environment node src/lib"
+    "test:watch": "vitest --root . --environment node src/lib",
+    "uat:up": "node scripts/uat/stack.mjs up",
+    "uat:dev": "node scripts/uat/stack.mjs dev",
+    "uat:test": "node scripts/uat/stack.mjs test",
+    "uat:down": "node scripts/uat/stack.mjs down"
   },
   "dependencies": {
     "@supabase/ssr": "^0.6.1",

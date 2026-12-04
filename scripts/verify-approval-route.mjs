@@ -8,6 +8,7 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { assertWriteTestAuthorization } from "./runtime-test-safety.mjs";
+import { browserLaunchOptions } from "./browser-launch-options.mjs";
 
 process.loadEnvFile(".env.local");
 assertWriteTestAuthorization();
@@ -146,7 +147,7 @@ try {
   if (process.argv.includes("--browser") || process.env.APPROVAL_BROWSER_CHECK === "1") {
     stage = "browser Review and Sign click";
     const { chromium } = createRequire(join(tmpdir(), "ise-browser-check", "package.json"))("playwright");
-    browser = await chromium.launch({ executablePath: "C:/Program Files/Google/Chrome/Application/chrome.exe", headless: true });
+    browser = await chromium.launch(browserLaunchOptions());
     const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
     await context.addCookies(Array.from(cookieJar, ([name, value]) => ({ name, value, url: baseUrl })));
     const page = await context.newPage();

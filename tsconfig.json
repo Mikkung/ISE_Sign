@@ -38,6 +38,7 @@
   "exclude": [
     "node_modules",
     "presentation-build",
+    ".uat",
     "**/*-DESKTOP-LS4UT3U.*"
   ]
 }

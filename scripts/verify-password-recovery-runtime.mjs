@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { createClient } from "@supabase/supabase-js";
 import { createServerClient } from "@supabase/ssr";
 import { assertWriteTestAuthorization } from "./runtime-test-safety.mjs";
+import { browserLaunchOptions } from "./browser-launch-options.mjs";
 
 process.loadEnvFile(".env.local");
 assertWriteTestAuthorization();
@@ -47,7 +48,7 @@ try {
   assert.equal(recovered.user.id, userId);
   assert.ok(recovered.session);
 
-  browser = await chromium.launch({ executablePath: "C:/Program Files/Google/Chrome/Application/chrome.exe", headless: true });
+  browser = await chromium.launch(browserLaunchOptions());
   const context = await browser.newContext();
   await context.addCookies(Array.from(cookies, ([name, value]) => ({ name, value, url: baseUrl })));
   const page = await context.newPage();

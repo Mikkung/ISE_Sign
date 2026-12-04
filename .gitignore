@@ -8,6 +8,7 @@ coverage
 dist
 *.tsbuildinfo
 supabase/.temp/
+/.uat/
 
 # Retain local generated artifacts, but do not include them in release source.
 .npm-cache/

@@ -1,0 +1,13 @@
+{
+  "name": "ISE Sign",
+  "image": "mcr.microsoft.com/devcontainers/javascript-node:1-24-bookworm",
+  "features": {
+    "ghcr.io/devcontainers/features/docker-in-docker:2": {}
+  },
+  "postCreateCommand": "npm ci",
+  "portsAttributes": {
+    "3000": { "label": "ISE Sign", "onAutoForward": "ignore" },
+    "3070": { "label": "ISE Sign synthetic UAT", "onAutoForward": "ignore" },
+    "57321-57324": { "onAutoForward": "ignore" }
+  }
+}

@@ -5,6 +5,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 import os from "node:os";
+import { browserLaunchOptions } from "./browser-launch-options.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const output = path.join(root, "presentation-build", "intake-uat");
@@ -75,7 +76,7 @@ const origin = `http://127.0.0.1:${server.address().port}`;
 const receipt = { startedAt: new Date().toISOString(), scope: "isolated component fixture, NOT full E2E or deployed RLS", server: "ephemeral loopback only", sourceComponents: ["IntakeWorkspace", "IntakeCaseActions", "IntakeDocuments", "IntakeWorkflowEditor", "StudentWorkflowEditor"], checks: [], screenshots: [], externalRequests: [], consoleErrors: [] };
 let browser;
 try {
-  browser = await chromium.launch({ channel: "chrome", headless: true });
+  browser = await chromium.launch(browserLaunchOptions());
   const context = await browser.newContext();
   await context.route("**/*", (route) => {
     if (new URL(route.request().url()).origin === origin) return route.continue();
