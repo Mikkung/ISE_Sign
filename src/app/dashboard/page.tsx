@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Activity, CheckCircle2, Clock3, FileText, Percent, TimerReset } from "lucide-react";
 import { ApproverResponseTable } from "@/components/dashboard/approver-response-table";
 import { BottleneckCard } from "@/components/dashboard/bottleneck-card";
@@ -9,6 +10,7 @@ import { StageDurationChart } from "@/components/dashboard/stage-duration-chart"
 import { StageVolumeChart } from "@/components/dashboard/stage-volume-chart";
 import { StatCard } from "@/components/ui/stat-card";
 import { getDashboardAnalytics } from "@/lib/dashboard-analytics";
+import { getAuthenticatedRequesterIdentity } from "@/lib/student-directory";
 
 const metricIcons = [
   <FileText key="requests" className="h-5 w-5" />,
@@ -24,15 +26,25 @@ export default async function DashboardPage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const analytics = await getDashboardAnalytics(await searchParams);
+  const filters = await searchParams;
+  const [analytics, requester] = await Promise.all([
+    getDashboardAnalytics(filters), getAuthenticatedRequesterIdentity()
+  ]);
 
   return (
     <div className="space-y-6">
-      <div>
-        <h2 className="text-2xl font-semibold text-slate-950">Dashboard</h2>
-        <p className="mt-1 text-sm text-slate-500">
-          Overview of request volume, active waiting work, and approval throughput for {analytics.periodLabel}.
-        </p>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="text-2xl font-semibold text-slate-950">Dashboard</h2>
+          <p className="mt-1 text-sm text-slate-500">
+            Overview of request volume, active waiting work, and approval throughput for {analytics.periodLabel}.
+          </p>
+        </div>
+        {requester && (
+          <Link href="/projects/new" className="rounded bg-ise-maroon px-3 py-2 text-sm font-semibold text-white hover:bg-ise-maroonDark">
+            Create Project
+          </Link>
+        )}
       </div>
 
       <DashboardFilters filters={analytics.filters} options={analytics.filterOptions} />

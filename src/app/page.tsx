@@ -8,7 +8,7 @@ export default function HomePage() {
           <p className="text-sm font-semibold text-ise-maroon">ISE Project Approval</p>
           <h1 className="mt-3 text-3xl font-semibold text-slate-950">Create, submit, and track project requests</h1>
           <p className="mt-3 text-sm leading-6 text-slate-600">
-            Verified requesters can create a project request with an email code. Staff, approvers, and admins can use their existing sign-in.
+            Verified requesters can sign in with an email code to create a project. Staff, approvers, and admins can use their existing sign-in.
           </p>
         </div>
         <div className="grid gap-3 sm:grid-cols-2">
@@ -16,7 +16,7 @@ export default function HomePage() {
             href="/login?next=/projects/new"
             className="rounded bg-ise-maroon px-4 py-3 text-center text-sm font-semibold text-white hover:bg-ise-maroonDark"
           >
-            Create a Project Request
+            Create Project
           </Link>
           <Link
             href="/login"

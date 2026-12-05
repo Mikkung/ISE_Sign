@@ -98,13 +98,11 @@ export async function AppShell({ children }: { children: ReactNode }) {
               <p className="text-sm text-slate-500">Track, review, approve, and certify project requests.</p>
             </div>
             {isIntakeOfficer(role, profile?.is_active) && <Link href="/admin/intake" className="inline-flex items-center gap-2 text-sm font-semibold text-ise-maroon lg:hidden"><ClipboardList aria-hidden="true" className="h-4 w-4" />Project Intake</Link>}
-            <Link
-              href="/projects/new"
-              className="inline-flex items-center rounded bg-ise-maroon px-3 py-2 text-sm font-semibold text-white hover:bg-ise-maroonDark"
-            >
-              Create Request
-            </Link>
           </div>
+          <nav aria-label="Project navigation" className="mt-3 flex flex-wrap gap-x-5 gap-y-2 text-sm font-medium text-slate-700 lg:hidden">
+            <Link href="/dashboard" className="hover:text-ise-maroon">Dashboard</Link>
+            <Link href="/projects" className="hover:text-ise-maroon">Projects</Link>
+          </nav>
         </header>
         <main className="mx-auto max-w-7xl px-4 py-6">{children}</main>
       </div>
