@@ -28,6 +28,30 @@ npm run build
 
 Those checks run without an `.env.local`. For ordinary connected development use `.env.example` with a separately authorized disposable backend. Never copy production settings to a Codespace or Codex environment.
 
+## Owner-only Cloud Preview
+
+Enable **HTTP Preview** on port **3000** in Codex Cloud. With Node.js 24,
+locked dependencies installed via `npm ci`, and local Docker available, run
+the following from the repository root. Replace the example origin with the
+owner-only HTTP Preview URL shown for this environment.
+
+```sh
+PREVIEW_ORIGIN="https://<environment-id>--3000--preview.chatgpt.site" npm run uat:preview
+```
+
+The command starts or reuses the isolated, unlinked UAT stack and prints the
+hosted login URL. Keep the process running. The app, Supabase and Mailpit
+listen on loopback. The owner-only port 3000 relays the app, session operations,
+and signed PDF transfers. Use only synthetic accounts and PDFs.
+
+- Requester sign-in uses `student-preview@example.invalid`. After requesting
+  a code, open `/__preview/student-code` on the same hosted origin.
+- Staff sign-in uses `admin-preview@example.invalid` or
+  `approver-preview@example.invalid`. Read the generated password from
+  `.uat/preview/password.txt` in the Cloud terminal.
+- Stop the launcher with Ctrl+C. Run `npm run uat:down` to stop the isolated
+  Supabase services.
+
 ## Isolated Authenticated UAT
 
 Use Codespaces or a workstation with a local Docker daemon. If Codex Cloud does not provide Docker, run build/unit tests there and run full UAT in Codespaces. The commands below work in Bash or PowerShell, except that `--with-deps` is for Linux and can require sudo.

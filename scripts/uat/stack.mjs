@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
-import { copyFileSync, mkdirSync, readFileSync, readdirSync } from "node:fs";
+import { chmodSync, copyFileSync, mkdirSync, readFileSync, readdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
@@ -113,12 +113,14 @@ async function main() {
   assert.equal(resolve(process.cwd()), resolve(root), "Run UAT from the repository root");
   switch (process.argv[2]) {
     case "up": {
+      const preview = process.argv[3] === "--cloud-preview";
       prepare();
+      if (preview) chmodSync(join(supabaseDir, "otp.html"), 0o644);
       try { capture("docker", ["network", "inspect", network]); }
       catch { capture("docker", ["network", "create", "--driver", "bridge", "--opt", "com.docker.network.bridge.host_binding_ipv4=127.0.0.1", network]); }
       console.log("Starting isolated Supabase (first start may pull Docker images)...");
       try {
-        cli("start", "--network-id", network, "-x", exclude);
+        cli("start", "--network-id", network, "-x", exclude, ...(preview ? ["--ignore-health-check"] : []));
         await bindLoopback();
         await localStatus();
         capture("docker", ["exec", "-i", `supabase_db_${project}`, "psql", "-X", "-v", "ON_ERROR_STOP=1", "-U", "postgres", "-d", "postgres"],

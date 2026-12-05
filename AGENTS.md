@@ -23,5 +23,6 @@ Work on `feature/staff-managed-project-intake`. Start with [docs/HANDOFF.md](doc
 ## Tests and Safety
 
 - Use Node.js 24 and `npm ci`; run `npm run typecheck`, `npm run lint`, `npm test`, `npm run build`. Use `npm test -- <test-file>` for targeted unit regressions. Authenticated functional UAT uses `npm run uat:up`, `npm run uat:test`, then `npm run uat:down` with the isolated setup in the handoff.
+- For the owner-only Codex Cloud HTTP Preview on port 3000, run `PREVIEW_ORIGIN=<owner-only-origin> npm run uat:preview` after dependency setup. Use only synthetic accounts and PDFs. See the [preview instructions](docs/HANDOFF.md#owner-only-cloud-preview).
 - Do not upload `.env.local`, secrets, private documents, production records, dumps or live test artifacts. Full UAT uses synthetic data in an unlinked Supabase stack and Mailpit, not production SMTP.
 - Never apply or repair remote migrations, merge into `main`, deploy, or change hosted settings without approval. Preserve migrations 001-020. Migration 021 is verified locally only. Keep the Vercel development-branch deployment opt-out intact.
