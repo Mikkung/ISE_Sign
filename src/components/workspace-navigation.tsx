@@ -1,6 +1,6 @@
 "use client";
 
-import { Bell, ChevronDown, FileClock, FolderOpen, LayoutDashboard, LogOut, Menu, Settings, ShieldCheck, UserRound, X } from "lucide-react";
+import { Bell, CalendarDays, ChevronDown, FileClock, FolderOpen, LayoutDashboard, LogOut, Menu, Settings, ShieldCheck, UserRound, X } from "lucide-react";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef } from "react";
 import Link from "@/components/ui/navigation-link";
@@ -8,7 +8,7 @@ import { logoutAction } from "@/app/actions/auth";
 import { PendingButton } from "./ui/pending-button";
 import { isWorkspaceGroupActive, isWorkspaceRouteActive, type WorkspaceItem, type WorkspaceLink } from "@/lib/workspace-navigation";
 
-const icons = { overview: LayoutDashboard, approvals: ShieldCheck, reports: FileClock };
+const icons = { overview: LayoutDashboard, approvals: ShieldCheck, reports: FileClock, calendar: CalendarDays };
 
 function Destination({ link, pathname, onNavigate }: {
   link: WorkspaceLink; pathname: string | null; onNavigate?: () => void;

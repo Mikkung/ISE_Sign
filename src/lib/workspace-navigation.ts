@@ -5,7 +5,7 @@ import type { UserRole } from "./types";
 export type WorkspaceLink = {
   href: string;
   label: string;
-  icon?: "overview" | "approvals" | "reports";
+  icon?: "overview" | "approvals" | "reports" | "calendar";
 };
 
 export type WorkspaceGroup = {
@@ -16,7 +16,7 @@ export type WorkspaceGroup = {
 
 export type WorkspaceItem = WorkspaceLink | WorkspaceGroup;
 
-export function workspaceNavigation(role: UserRole, isActive: boolean | null, testDataEnabled: boolean): WorkspaceItem[] {
+export function workspaceNavigation(role: UserRole, isActive: boolean | null, testDataEnabled: boolean, planningEnabled = false): WorkspaceItem[] {
   const visible = (href: string) => requiredRouteRoles(href)?.includes(role) ?? true;
   const projects: WorkspaceLink[] = [{ href: "/projects", label: role === "student" ? "My Projects" : "All Projects" }];
 
@@ -28,6 +28,7 @@ export function workspaceNavigation(role: UserRole, isActive: boolean | null, te
     { id: "projects", label: "Projects", links: projects }
   ];
   if (visible("/approvals")) items.push({ href: "/approvals", label: "Approvals", icon: "approvals" });
+  if (planningEnabled && isActive !== false && visible("/planning")) items.push({ href: "/planning", label: "Planning & Calendar", icon: "calendar" });
   if (visible("/admin/reports")) items.push({ href: "/admin/reports", label: "Reports", icon: "reports" });
   if (visible("/admin/users")) {
     const links: WorkspaceLink[] = [

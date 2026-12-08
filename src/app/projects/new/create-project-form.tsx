@@ -11,7 +11,8 @@ import {
   allowedAttachmentMimeTypes,
   maxAttachmentBytes,
   projectAttachmentFieldName,
-  projectTypeCategories
+  projectTypeCategories,
+  type ProjectTypeCategory
 } from "@/lib/project-request-validation";
 import Link from "@/components/ui/navigation-link";
 import { FeedbackNotice } from "@/components/ui/feedback-notice";
@@ -56,13 +57,17 @@ function SubmitButton({
 export function CreateProjectForm({
   advisors,
   error,
-  requester
+  requester,
+  planningUnitId,
+  planningCategory
 }: {
   advisors: ProjectAdvisor[];
   error?: string;
   requester: AuthenticatedRequesterIdentity | null;
+  planningUnitId?: string;
+  planningCategory?: ProjectTypeCategory;
 }) {
-  const [projectType, setProjectType] = useState("CSR Trip");
+  const [projectType, setProjectType] = useState<string>(planningCategory ?? "CSR Trip");
   const [advisorId, setAdvisorId] = useState(() => advisors[0]?.id ?? "");
   const [travelRequirement, setTravelRequirement] = useState<TravelRequirement>("non_immigration");
   const [startDate, setStartDate] = useState(() => getDefaultProjectStartDate("non_immigration", bangkokDate()));
@@ -142,6 +147,7 @@ export function CreateProjectForm({
       startDate: String(formData.get("startDate") ?? ""),
       endDate: String(formData.get("endDate") ?? ""),
       intent,
+      planningUnitId,
       files: files.map((file, index) => ({
         clientFileId: `${index}:${file.name}:${file.size}:${file.lastModified}`,
         name: file.name,

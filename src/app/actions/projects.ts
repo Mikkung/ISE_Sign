@@ -38,6 +38,7 @@ import {
 } from "@/lib/project-request-validation";
 import { getPdfPageCount, resolveAutomaticSignaturePlacement, stampPdfWithSignature } from "@/lib/pdf-signing";
 import { parseVisualApprovalForm, signatureStoragePath } from "@/lib/signatures";
+import { planningProjectError } from "@/lib/planning";
 import { getAuthenticatedRequesterIdentity } from "@/lib/student-directory";
 import {
   defaultStudentWorkflow,
@@ -192,6 +193,7 @@ const directProjectUploadSchema = z.object({
   startDate: z.string(),
   endDate: z.string(),
   intent: z.enum(["draft", "submit"]),
+  planningUnitId: uuidSchema.optional(),
   files: z.array(projectAttachmentMetadataSchema).max(12)
 });
 
@@ -373,7 +375,7 @@ async function approvalMutationClient(supabase: Awaited<ReturnType<typeof requir
 async function submitCreatedProject(supabase: Awaited<ReturnType<typeof requireSupabase>>, projectId: string, userId: string) {
   if (await projectIntakeModel(supabase, projectId) === "officer_v1") {
     const { error } = await supabase.rpc("intake_project_transition", { p_project_id: projectId, p_action: "submit", p_expected_status: "draft" });
-    if (error) throw new Error(intakeOperationError(error));
+    if (error) throw new Error(planningProjectError(error.message) ?? intakeOperationError(error));
     return;
   }
   const now = new Date().toISOString();
@@ -1105,6 +1107,11 @@ export async function prepareProjectUploadAction(input: z.infer<typeof directPro
     newProjectUrl({ error: requesterIdentityErrorMessage })
   );
 
+  if (parsedInput.data.planningUnitId) {
+    const { data: eligible } = await supabase.rpc("planning_can_submit", { p_unit: parsedInput.data.planningUnitId });
+    if (!eligible) return { ok: false as const, message: "You are not eligible to link a project to this window." };
+  }
+
   const openingError = getProjectOpeningError({ ...payloadResult.data, role: requester.role });
   if (openingError) return { ok: false as const, message: openingError };
 
@@ -1326,6 +1333,7 @@ export async function finalizeProjectUploadAction(input: z.infer<typeof finalize
       .from("projects")
       .insert({
         id: projectId,
+        ...(parsedInput.data.planningUnitId ? { planning_unit_id: parsedInput.data.planningUnitId } : {}),
         title: payload.title,
         abstract: payload.abstract ?? "",
         project_type_id: null,
@@ -1412,7 +1420,7 @@ export async function finalizeProjectUploadAction(input: z.infer<typeof finalize
     }
 
     console.error("Project direct upload finalization failed", { projectId, reason });
-    return { ok: false as const, message: projectCreateErrorMessage };
+    return { ok: false as const, message: planningProjectError(reason) ?? projectCreateErrorMessage };
   }
 
   await audit(supabase, user.id, payload.intent === "submit" ? "project.submitted" : "project.created", "project", projectId, {
@@ -2046,7 +2054,7 @@ export async function submitProjectAction(projectId: string) {
     const { error } = await supabase.rpc("intake_project_transition", {
       p_project_id: projectId, p_action: "submit", p_expected_status: project.status
     });
-    if (error) redirect(projectDocumentsUrl(projectId, { error: intakeOperationError(error) }));
+    if (error) redirect(projectDocumentsUrl(projectId, { error: planningProjectError(error.message) ?? intakeOperationError(error) }));
     revalidatePath(`/projects/${projectId}`);
     revalidatePath(`/projects/${projectId}/documents`);
     revalidatePath("/projects");

@@ -3,6 +3,7 @@ import { allowsAuthMethod, studentSessionCookie } from "@/lib/auth-method";
 import type { ReactNode } from "react";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import type { UserRole } from "@/lib/types";
+import { hasPlanningAccess } from "@/lib/planning-access";
 import { workspaceNavigation } from "@/lib/workspace-navigation";
 import { MobileWorkspaceNavigation, NotificationsLink, WorkspaceAccountMenu, WorkspaceNavigation } from "./workspace-navigation";
 
@@ -24,7 +25,8 @@ export async function AppShell({ children }: { children: ReactNode }) {
   const role = profile.role as UserRole;
   const proof = role === "student" ? (await cookies()).get(studentSessionCookie)?.value : undefined;
   if (!allowsAuthMethod(role, session.access_token, user.id, proof)) return <>{children}</>;
-  const items = workspaceNavigation(role, profile.is_active, process.env.ENABLE_TEST_DATA_TOOLS === "true");
+  const items = workspaceNavigation(role, profile.is_active, process.env.ENABLE_TEST_DATA_TOOLS === "true",
+    await hasPlanningAccess(supabase, user.id, role));
   const accountName = profile.display_name ?? profile.email ?? user.email ?? "Account";
 
   return (
