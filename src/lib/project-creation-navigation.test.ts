@@ -98,9 +98,11 @@ describe("contextual project creation", () => {
     expect(await renderDashboard()).not.toContain('href="/projects/new"');
   });
 
-  it("keeps mobile project navigation without a global create link", async () => {
+  it("provides a mobile workspace without a global create link", async () => {
     const html = renderToStaticMarkup(await AppShell({ children: createElement("p", null, "Notifications") }));
     expect(html).not.toContain('href="/projects/new"');
-    expect(html).toMatch(/<nav aria-label="Project navigation"[^>]*>.*href="\/dashboard".*href="\/projects"/);
+    expect(html).toContain('aria-label="Open workspace navigation"');
+    expect(html).toContain('aria-label="Notifications"');
+    expect(html).toContain('aria-label="Account menu"');
   });
 });
