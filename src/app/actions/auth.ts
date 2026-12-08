@@ -5,6 +5,10 @@ import { headers } from "next/headers";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { findActiveStudentByEmail } from "@/lib/student-directory";
+import {
+  clearRecoveryState, getRecoveryRequest, grantRecoverySession, hasRecoverySession,
+  recoveryConfigured, recoveryOtpSettings, rememberRecoveryRequest
+} from "@/lib/password-recovery";
 import { getPasswordRecoveryRedirect, safeInternalPath } from "@/lib/site-url";
 import {
   redirectPathForRole,
@@ -86,6 +90,7 @@ export async function loginAction(formData: FormData) {
 }
 
 export async function logoutAction() {
+  await clearRecoveryState();
   const supabase = await createSupabaseServerClient();
 
   if (supabase) {
@@ -104,7 +109,7 @@ export async function requestPasswordResetAction(formData: FormData) {
 
   const supabase = await createSupabaseServerClient();
 
-  if (!supabase) {
+  if (!supabase || !recoveryConfigured()) {
     redirect(passwordRecoveryUrl({ resetError: "unavailable" }));
   }
 
@@ -127,7 +132,37 @@ export async function requestPasswordResetAction(formData: FormData) {
     redirect(passwordRecoveryUrl({ resetError: rateLimited ? "rate_limited" : "unavailable" }));
   }
 
+  if (!await rememberRecoveryRequest(emailResult.email)) {
+    redirect(passwordRecoveryUrl({ resetError: "unavailable" }));
+  }
   redirect(passwordRecoveryUrl({ resetSent: "1" }));
+}
+
+export async function verifyRecoveryCodeAction(formData: FormData) {
+  const email = validateRequesterEmail(formData.get("email"));
+  const token = String(formData.get("token") ?? "").trim();
+  const settings = recoveryOtpSettings();
+  const request = await getRecoveryRequest();
+  if (!request) redirect(passwordRecoveryUrl({ resetError: "code_expired" }));
+  if (!email.ok || email.email !== request.email || !settings || token.length !== settings.length || !/^\d+$/.test(token)) {
+    redirect(passwordRecoveryUrl({ resetError: "code_invalid" }));
+  }
+
+  const supabase = await createSupabaseServerClient();
+  if (!supabase || !recoveryConfigured()) redirect(passwordRecoveryUrl({ resetError: "unavailable" }));
+  const { data, error } = await supabase.auth.verifyOtp({ email: email.email, token, type: "recovery" });
+  if (error) {
+    const reason = error.status === 429 ? "verify_limited"
+      : error.code === "otp_expired" ? "code_unusable"
+      : error.status && error.status >= 500 ? "unavailable" : "code_invalid";
+    redirect(passwordRecoveryUrl({ resetError: reason }));
+  }
+
+  if (!data.session || !await grantRecoverySession(supabase, data.session.access_token, email.email)) {
+    if (data.session) await supabase.auth.signOut({ scope: "local" });
+    redirect(passwordRecoveryUrl({ resetError: "code_invalid" }));
+  }
+  redirect("/update-password");
 }
 
 export async function updatePasswordAction(formData: FormData) {
@@ -144,16 +179,7 @@ export async function updatePasswordAction(formData: FormData) {
 
   const supabase = await createSupabaseServerClient();
 
-  if (!supabase) {
-    redirect("/update-password");
-  }
-
-  const {
-    data: { user },
-    error: userError
-  } = await supabase.auth.getUser();
-
-  if (userError || !user) {
+  if (!supabase || !await hasRecoverySession(supabase)) {
     redirect("/update-password");
   }
 
@@ -170,6 +196,7 @@ export async function updatePasswordAction(formData: FormData) {
     redirect(updatePasswordUrl({ error: "Password could not be updated. Request a new reset link and try again." }));
   }
 
+  await clearRecoveryState();
   await supabase.auth.signOut();
   redirect("/login?passwordUpdated=1");
 }

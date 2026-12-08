@@ -5,6 +5,11 @@ const mocked = vi.hoisted(() => ({
   configured: true,
   reset: vi.fn(),
   getUser: vi.fn(),
+  authorizedRecovery: vi.fn(),
+  requestProof: vi.fn(),
+  grantRecovery: vi.fn(),
+  verifyOtp: vi.fn(),
+  clearRecovery: vi.fn(),
   updateUser: vi.fn(),
   signOut: vi.fn(),
   origin: "http://127.0.0.1:3001"
@@ -13,18 +18,28 @@ vi.mock("@/lib/supabase/server", () => ({
   createSupabaseServerClient: async () => mocked.configured ? { auth: {
     resetPasswordForEmail: mocked.reset,
     getUser: mocked.getUser,
+    verifyOtp: mocked.verifyOtp,
     updateUser: mocked.updateUser,
     signOut: mocked.signOut
   } } : null
 }));
 vi.mock("@/lib/supabase/admin", () => ({ createSupabaseAdminClient: vi.fn() }));
 vi.mock("@/lib/student-directory", () => ({ findActiveStudentByEmail: vi.fn() }));
+vi.mock("@/lib/password-recovery", () => ({
+  recoveryConfigured: () => true,
+  recoveryOtpSettings: () => ({ length: 6, expiry: 3600 }),
+  rememberRecoveryRequest: async () => true,
+  getRecoveryRequest: mocked.requestProof,
+  grantRecoverySession: mocked.grantRecovery,
+  hasRecoverySession: mocked.authorizedRecovery,
+  clearRecoveryState: mocked.clearRecovery
+}));
 vi.mock("next/headers", () => ({ headers: async () => new Headers({ origin: mocked.origin }) }));
 vi.mock("next/navigation", () => ({ redirect: (url: string) => { throw new Error(`Redirect:${url}`); } }));
 
 import ForgotPasswordPage from "../app/forgot-password/page";
 import LoginPage from "../app/login/page";
-import { requestPasswordResetAction, updatePasswordAction } from "../app/actions/auth";
+import { requestPasswordResetAction, updatePasswordAction, verifyRecoveryCodeAction } from "../app/actions/auth";
 
 function form(email = "Staff@Example.invalid") {
   const data = new FormData();
@@ -35,6 +50,10 @@ function form(email = "Staff@Example.invalid") {
 beforeEach(() => {
   vi.clearAllMocks();
   mocked.configured = true;
+  mocked.authorizedRecovery.mockResolvedValue(true);
+  mocked.requestProof.mockResolvedValue({ email: "staff@example.invalid" });
+  mocked.grantRecovery.mockResolvedValue(true);
+  mocked.verifyOtp.mockResolvedValue({ data: { session: { access_token: "synthetic-token" } }, error: null });
   mocked.origin = "http://127.0.0.1:3001";
   mocked.reset.mockResolvedValue({ data: {}, error: null });
   mocked.getUser.mockResolvedValue({ data: { user: { id: "test-user" } }, error: null });
@@ -86,13 +105,14 @@ describe("password recovery updates", () => {
     { data: { user: { id: "test-user" } }, error: { code: "session_expired" } }
   ])("does not update a password without a verified user", async (result) => {
     mocked.getUser.mockResolvedValue(result);
+    mocked.authorizedRecovery.mockResolvedValue(false);
     await expect(updatePasswordAction(passwordForm())).rejects.toThrow(/^Redirect:\/update-password$/);
     expect(mocked.updateUser).not.toHaveBeenCalled();
   });
 
   it("does not write again when a stale form is submitted after successful logout", async () => {
     await expect(updatePasswordAction(passwordForm())).rejects.toThrow("Redirect:/login?passwordUpdated=1");
-    mocked.getUser.mockResolvedValue({ data: { user: null }, error: { code: "session_not_found" } });
+    mocked.authorizedRecovery.mockResolvedValue(false);
     await expect(updatePasswordAction(passwordForm())).rejects.toThrow(/^Redirect:\/update-password$/);
     expect(mocked.updateUser).toHaveBeenCalledTimes(1);
     expect(mocked.signOut).toHaveBeenCalledTimes(1);
@@ -173,5 +193,39 @@ describe("email request feedback", () => {
     expect(html).toContain("A code was recently requested.");
     expect(html).toContain('name="token"');
     expect(html).not.toContain("check your inbox and junk folder for a six-digit code");
+  });
+});
+
+describe("native recovery verification", () => {
+  function otp(email = "staff@example.invalid", code = "123456") {
+    const data = form(email);
+    data.set("token", code);
+    return data;
+  }
+
+  it("verifies a native recovery OTP and binds the resulting session", async () => {
+    await expect(verifyRecoveryCodeAction(otp())).rejects.toThrow(/^Redirect:\/update-password$/);
+    expect(mocked.verifyOtp).toHaveBeenCalledExactlyOnceWith({
+      email: "staff@example.invalid", token: "123456", type: "recovery"
+    });
+    expect(mocked.grantRecovery).toHaveBeenCalledWith(expect.anything(), "synthetic-token", "staff@example.invalid");
+  });
+
+  it("rejects verification for another email without calling Supabase", async () => {
+    await expect(verifyRecoveryCodeAction(otp("other@example.invalid"))).rejects.toThrow("resetError=code_invalid");
+    expect(mocked.verifyOtp).not.toHaveBeenCalled();
+  });
+
+  it("requires a live request and the configured code length", async () => {
+    await expect(verifyRecoveryCodeAction(otp(undefined, "123"))).rejects.toThrow("resetError=code_invalid");
+    mocked.requestProof.mockResolvedValue(null);
+    await expect(verifyRecoveryCodeAction(otp())).rejects.toThrow("resetError=code_expired");
+    expect(mocked.verifyOtp).not.toHaveBeenCalled();
+  });
+
+  it("does not grant recovery after Supabase rejects the code", async () => {
+    mocked.verifyOtp.mockResolvedValue({ data: {}, error: { code: "otp_expired" } });
+    await expect(verifyRecoveryCodeAction(otp())).rejects.toThrow("resetError=code_unusable");
+    expect(mocked.grantRecovery).not.toHaveBeenCalled();
   });
 });

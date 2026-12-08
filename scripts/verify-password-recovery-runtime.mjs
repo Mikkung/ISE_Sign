@@ -4,25 +4,25 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createClient } from "@supabase/supabase-js";
-import { createServerClient } from "@supabase/ssr";
+import { existsSync } from "node:fs";
+import { setTimeout as delay } from "node:timers/promises";
+import { checkLoopback } from "./uat/bind-loopback.mjs";
 import { assertWriteTestAuthorization } from "./runtime-test-safety.mjs";
 import { browserLaunchOptions } from "./browser-launch-options.mjs";
 
-process.loadEnvFile(".env.local");
+if (existsSync(".env.local")) process.loadEnvFile(".env.local");
 assertWriteTestAuthorization();
 const baseUrl = process.env.PASSWORD_CHECK_URL ?? "http://127.0.0.1:3001";
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+assert(["http://127.0.0.1:57321", "http://localhost:57321"].includes(new URL(url).origin));
+assert(["127.0.0.1", "localhost"].includes(new URL(baseUrl).hostname));
+await checkLoopback();
 const options = { auth: { persistSession: false, autoRefreshToken: false } };
 const admin = createClient(url, process.env.SUPABASE_SERVICE_ROLE_KEY, options);
-const cookies = new Map();
-const recovery = createServerClient(url, key, {
-  cookies: {
-    getAll: () => Array.from(cookies, ([name, value]) => ({ name, value })),
-    setAll: (values) => values.forEach(({ name, value }) => cookies.set(name, value))
-  }
-});
-const { chromium } = createRequire(join(tmpdir(), "ise-browser-check", "package.json"))("playwright");
+const { chromium } = existsSync(".uat/tools/node_modules/playwright/package.json")
+  ? createRequire(new URL("../.uat/tools/package.json", import.meta.url))("playwright")
+  : createRequire(join(tmpdir(), "ise-browser-check", "package.json"))("playwright");
 let userId;
 let browser;
 let stage = "setup";
@@ -41,23 +41,35 @@ try {
   })).user.id;
   checked(await admin.from("profiles").update({ role: "staff", is_active: true }).eq("id", userId));
 
-  stage = "temporary recovery session";
-  // Generate and consume only a disposable account's recovery token; no email is sent.
-  const link = checked(await admin.auth.admin.generateLink({ type: "recovery", email }));
-  const recovered = checked(await recovery.auth.verifyOtp({ type: "recovery", token_hash: link.properties.hashed_token }));
-  assert.equal(recovered.user.id, userId);
-  assert.ok(recovered.session);
-
   browser = await chromium.launch(browserLaunchOptions());
   const context = await browser.newContext();
-  await context.addCookies(Array.from(cookies, ([name, value]) => ({ name, value, url: baseUrl })));
   const page = await context.newPage();
   const browserErrors = [];
   page.on("pageerror", () => browserErrors.push("pageerror"));
-  await page.route("**/forgot-password", (route) => route.request().method() === "POST" ? route.abort() : route.continue());
+  await context.route("**/*", (route) => new URL(route.request().url()).origin === new URL(baseUrl).origin
+    ? route.continue() : route.abort());
 
+  stage = "native recovery email and code";
+  await page.goto(`${baseUrl}/forgot-password`);
+  await page.locator('[name="email"]').fill(email);
+  await page.getByRole("button", { name: "Send recovery code", exact: true }).click();
+  await page.locator('[name="token"]').waitFor();
+  const mailbox = "http://127.0.0.1:57324/api/v1";
+  let token;
+  for (let attempt = 0; attempt < 30 && !token; attempt++) {
+    const inbox = await fetch(`${mailbox}/messages`).then((response) => response.json());
+    const message = inbox.messages.find((entry) => entry.To.some((recipient) => recipient.Address === email));
+    if (message) {
+      const { HTML } = await fetch(`${mailbox}/message/${message.ID}`).then((response) => response.json());
+      assert(!/href=|<img|https?:\/\//i.test(HTML), "Recovery message must be link-free");
+      token = HTML.match(/<strong>(\d{6,10})<\/strong>/)?.[1];
+    }
+    if (!token) await delay(200);
+  }
+  assert(token, "Recovery code missing from the isolated inbox");
+  await page.locator('[name="token"]').fill(token);
+  await page.getByRole("button", { name: "Verify recovery code", exact: true }).click();
   stage = "password form";
-  await page.goto(`${baseUrl}/update-password`);
   await page.getByRole("heading", { name: "Set a new password", exact: true }).waitFor();
   await page.locator('[name="password"]').fill(oldPassword);
   await page.locator('[name="confirmPassword"]').fill(oldPassword);
@@ -82,7 +94,7 @@ try {
   checked(await fresh.auth.signInWithPassword({ email, password: newPassword }));
   checked(await fresh.auth.signOut());
   assert.equal(browserErrors.length, 0);
-  console.log("Live disposable recovery session, reused-password message, mismatch validation, password update, logout, old-password rejection, and new-password login: passed. Expected 422/400 Auth logs concern only this disposable account. No email sent.");
+  console.log("Live disposable recovery session, reused-password message, mismatch validation, password update, logout, old-password rejection, and new-password login: passed. Expected 422/400 Auth logs concern only this disposable account. Email delivered only to isolated Mailpit.");
 } catch (error) {
   console.error("Password recovery runtime verification failed", { stage, code: error.code, name: error.name });
   process.exitCode = 1;

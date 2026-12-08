@@ -38,6 +38,10 @@ content_path = "./supabase/otp.html"
 subject = "ISE local sign-in code"
 content_path = "./supabase/otp.html"
 
+[auth.email.template.recovery]
+subject = "ISE Sign password recovery code"
+content_path = "./supabase/recovery.html"
+
 [edge_runtime]
 enabled = false
 

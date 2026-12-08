@@ -34,6 +34,7 @@ const cli = (...args) => capture(process.execPath, [cliFile, ...args]);
 function prepare() {
   mkdirSync(join(supabaseDir, "migrations"), { recursive: true });
   for (const file of ["config.toml", "otp.html"]) copyFileSync(join(root, "scripts/uat/supabase", file), join(supabaseDir, file));
+  copyFileSync(join(root, "supabase/templates/recovery.html"), join(supabaseDir, "recovery.html"));
   for (const file of readdirSync(join(root, "supabase/migrations")).filter((name) => /^\d+_.*\.sql$/.test(name))) {
     copyFileSync(join(root, "supabase/migrations", file), join(supabaseDir, "migrations", file));
   }
@@ -115,7 +116,7 @@ async function main() {
     case "up": {
       const preview = process.argv[3] === "--cloud-preview";
       prepare();
-      if (preview) chmodSync(join(supabaseDir, "otp.html"), 0o644);
+      if (preview) for (const template of ["otp.html", "recovery.html"]) chmodSync(join(supabaseDir, template), 0o644);
       try { capture("docker", ["network", "inspect", network]); }
       catch { capture("docker", ["network", "create", "--driver", "bridge", "--opt", "com.docker.network.bridge.host_binding_ipv4=127.0.0.1", network]); }
       console.log("Starting isolated Supabase (first start may pull Docker images)...");

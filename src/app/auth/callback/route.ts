@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { getLegacyRecoveryRequest, grantRecoverySession } from "@/lib/password-recovery";
 import { safeInternalPath } from "@/lib/site-url";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { isConfirmedStudentUser, redirectPathForRole } from "@/lib/student-registration";
@@ -21,6 +22,9 @@ export async function GET(request: Request) {
   if (!supabase) return recovery ? resetFailure("unavailable") : redirectTo(failure);
   if (!code) return recovery ? resetFailure("link_unusable") : redirectTo(failure);
 
+  const requestProof = await getLegacyRecoveryRequest();
+  if (recovery && !requestProof) return resetFailure("browser_session");
+
   const { data, error } = await supabase.auth.exchangeCodeForSession(code);
 
   if (error) {
@@ -35,19 +39,19 @@ export async function GET(request: Request) {
     return resetFailure("link_unverified");
   }
 
-  // Auth JS retains the recovery intent in the PKCE verifier even if `next` is lost.
-  const isRecovery = recovery || (data && "redirectType" in data && data.redirectType === "recovery");
-  const {
-    data: { user }, error: userError
-  } = await supabase.auth.getUser();
-
-  if (userError || !user) {
-    return isRecovery ? resetFailure("browser_session") : redirectTo("/login");
-  }
-
-  if (isRecovery) {
+  // A redirect path alone does not prove a recovery exchange.
+  const isRecovery = data && "redirectType" in data && data.redirectType === "recovery";
+  if (recovery || isRecovery) {
+    if (!isRecovery || !requestProof || !data.session ||
+        !await grantRecoverySession(supabase, data.session.access_token, requestProof.email)) {
+      await supabase.auth.signOut({ scope: "local" });
+      return resetFailure("browser_session");
+    }
     return redirectTo("/update-password");
   }
+
+  const { data: { user }, error: userError } = await supabase.auth.getUser();
+  if (userError || !user) return redirectTo("/login");
 
   const { data: profile } = await supabase
     .from("profiles")

@@ -5,7 +5,9 @@ const state = vi.hoisted(() => ({
   exchange: vi.fn(),
   getUser: vi.fn(),
   profile: vi.fn(),
-  signOut: vi.fn()
+  signOut: vi.fn(),
+  proof: vi.fn(),
+  grant: vi.fn()
 }));
 
 vi.mock("@/lib/supabase/server", () => ({
@@ -18,6 +20,11 @@ vi.mock("@/lib/supabase/server", () => ({
   } : null
 }));
 
+vi.mock("@/lib/password-recovery", () => ({
+  getLegacyRecoveryRequest: state.proof,
+  grantRecoverySession: state.grant
+}));
+
 import { GET } from "../app/auth/callback/route";
 
 const callback = (query = "code=test-code") => GET(new Request(`http://localhost:3001/auth/callback?${query}`));
@@ -27,6 +34,8 @@ const destination = (response: Response) => new URL(location(response), "http://
 beforeEach(() => {
   vi.clearAllMocks();
   state.configured = true;
+  state.proof.mockResolvedValue({ email: "admin@example.invalid" });
+  state.grant.mockResolvedValue(true);
   state.exchange.mockResolvedValue({ data: { redirectType: null }, error: null });
   state.getUser.mockResolvedValue({ data: { user: { id: "test-user", email: "admin@example.invalid" } } });
   state.profile.mockResolvedValue({ data: { role: "admin", is_active: true } });
@@ -36,14 +45,21 @@ describe("authentication callback destinations", () => {
   it.each(["", "&next=/dashboard", "&next=/projects/new", "&next=https://external.example"])(
     "always shows the password form for PKCE recovery, including when next is missing or replaced: %s",
     async (query) => {
-      state.exchange.mockResolvedValue({ data: { redirectType: "recovery" }, error: null });
+      state.exchange.mockResolvedValue({ data: { redirectType: "recovery", session: { access_token: "synthetic-token" } }, error: null });
       expect(destination(await callback(`code=test-code${query}`))).toBe("/update-password");
       expect(state.exchange).toHaveBeenCalledExactlyOnceWith("test-code");
     }
   );
 
-  it("keeps explicit password recovery callbacks compatible", async () => {
-    expect(destination(await callback("code=test-code&next=/update-password"))).toBe("/update-password");
+  it("does not grant recovery from an ordinary exchange with a recovery destination", async () => {
+    expect(location(await callback("code=test-code&next=/update-password"))).toBe("/forgot-password?resetError=browser_session");
+    expect(state.grant).not.toHaveBeenCalled();
+  });
+
+  it("rejects a legacy link without the bound browser request before exchange", async () => {
+    state.proof.mockResolvedValue(null);
+    expect(location(await callback("code=test-code&next=/update-password"))).toBe("/forgot-password?resetError=browser_session");
+    expect(state.exchange).not.toHaveBeenCalled();
   });
 
   it("preserves ordinary login callbacks and their internal destination", async () => {
@@ -71,12 +87,13 @@ describe("authentication callback destinations", () => {
   });
 
   it("uses a relative recovery redirect to preserve the browser's cookie origin", async () => {
+    state.exchange.mockResolvedValue({ data: { redirectType: "recovery", session: { access_token: "synthetic-token" } }, error: null });
     expect(location(await callback("code=test-code&next=/update-password"))).toBe("/update-password");
   });
 
   it("does not show the form without a verified user", async () => {
-    state.exchange.mockResolvedValue({ data: { redirectType: "recovery" }, error: null });
-    state.getUser.mockResolvedValue({ data: { user: null } });
+    state.exchange.mockResolvedValue({ data: { redirectType: "recovery", session: { access_token: "synthetic-token" } }, error: null });
+    state.grant.mockResolvedValue(false);
     expect(location(await callback())).toBe("/forgot-password?resetError=browser_session");
   });
 

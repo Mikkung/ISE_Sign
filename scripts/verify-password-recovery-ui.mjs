@@ -1,10 +1,13 @@
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
+import { existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { browserLaunchOptions } from "./browser-launch-options.mjs";
 
-const { chromium } = createRequire(join(tmpdir(), "ise-browser-check", "package.json"))("playwright");
+const { chromium } = existsSync(".uat/tools/node_modules/playwright/package.json")
+  ? createRequire(new URL("../.uat/tools/package.json", import.meta.url))("playwright")
+  : createRequire(join(tmpdir(), "ise-browser-check", "package.json"))("playwright");
 const baseUrl = process.env.PASSWORD_CHECK_URL ?? "http://127.0.0.1:3001";
 const browser = await chromium.launch(browserLaunchOptions());
 try {
@@ -21,15 +24,15 @@ try {
   });
   await page.goto(`${baseUrl}/forgot-password`);
   await page.locator('[name="email"]').fill("ui-check@example.invalid");
-  await page.getByRole("button", { name: "Send reset link", exact: true }).click();
-  const pending = page.getByRole("button", { name: "Sending...", exact: true });
+  await page.getByRole("button", { name: "Send recovery code", exact: true }).click();
+  const pending = page.getByRole("button", { name: "Requesting recovery code…", exact: true });
   await pending.waitFor();
   assert.equal(await pending.isDisabled(), true);
   await page.locator('[name="email"]').press("Enter");
   await page.evaluate(() => new Promise(requestAnimationFrame));
   assert.equal(postCount, 1);
   release();
-  await page.getByRole("button", { name: "Send reset link", exact: true }).waitFor();
+  await page.getByRole("button", { name: "Send recovery code", exact: true }).waitFor();
 
   for (const error of ["unavailable", "rate_limited", "invalid_email", "unknown", "__proto__"]) {
     await page.goto(`${baseUrl}/forgot-password?resetError=${error}`);
