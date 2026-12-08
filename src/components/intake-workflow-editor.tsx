@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useFormStatus } from "react-dom";
 import { ListPlus } from "lucide-react";
 import type { WorkflowTemplateRecord } from "@/lib/data";
@@ -17,9 +17,9 @@ function ActivationFields({ disabled }: { disabled: boolean }) {
   </fieldset>;
 }
 
-export function IntakeWorkflowEditor({ projectId, requesterId, initialSteps, profiles, templates, saveAction, activateAction }: {
+export function IntakeWorkflowEditor({ projectId, requesterId, initialSteps, profiles, templates, saveAction, activateAction, savedSequence }: {
   projectId: string; requesterId: string; initialSteps: StudentWorkflowStepInput[]; profiles: WorkflowProfileOption[];
-  templates: WorkflowTemplateRecord[]; saveAction: (data: FormData) => void; activateAction: () => void;
+  savedSequence?: ReactNode; templates: WorkflowTemplateRecord[]; saveAction: (data: FormData) => void; activateAction: () => void;
 }) {
   const [steps, setSteps] = useState(initialSteps);
   const [revision, setRevision] = useState(0);
@@ -77,6 +77,7 @@ export function IntakeWorkflowEditor({ projectId, requesterId, initialSteps, pro
       if (button?.type === "button") setDirty(true);
     }}><StudentWorkflowEditor key={`${projectId}-${revision}`} action={save} initialSteps={steps} profiles={options} locked={busy}
       lockReason={busy ? "Saving workflow..." : undefined} showModeControl officerManaged showRestoreDefault={false} /></div>}
+    {savedSequence}
     <form action={activate} className="border-t border-slate-200 pt-4"><ActivationFields disabled={!initialSteps.length || dirty || busy} /></form>
   </fieldset></section>;
 }

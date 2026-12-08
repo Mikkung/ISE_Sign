@@ -37,6 +37,7 @@ export async function transitionIntakeProjectAction(projectId: string, formData:
   z.string().uuid().parse(projectId);
   const { supabase, user } = await requireOfficer();
   let failure: string | undefined;
+  let passedReview = false;
   try {
     const parsed = intakeTransitionSchema.safeParse(Object.fromEntries(formData));
     if (!parsed.success) throw new Error(parsed.error.issues[0]?.message ?? "Check the case action.");
@@ -62,10 +63,11 @@ export async function transitionIntakeProjectAction(projectId: string, formData:
       p_expected_status: input.expectedStatus
     });
     if (error) throw new Error(intakeOperationError(error));
+    passedReview = input.action === "review_pass";
   } catch (error) { failure = errorMessage(error); }
   if (failure) redirect(resultUrl(projectId, false, "error", failure));
   refreshCase(projectId);
-  redirect(resultUrl(projectId, false, "message", "Case updated."));
+  redirect(resultUrl(projectId, passedReview, "message", passedReview ? "Initial review passed. Configure and save the workflow to continue." : "Case updated."));
 }
 
 export async function saveIntakeWorkflowAction(projectId: string, formData: FormData): Promise<void> {

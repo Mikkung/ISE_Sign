@@ -8,6 +8,7 @@ import { getIntakeProject, listIntakeHistory, listIntakeProfiles } from "@/lib/d
 import { isIntakeOfficer, isOfficerManagedProject, latestIntakeReviewVersion } from "@/lib/intake";
 import { IntakeUnavailable } from "@/components/intake-unavailable";
 import { IntakeCaseActions } from "@/components/intake-case-actions";
+import { IntakeNextAction } from "@/components/intake-next-action";
 import { IntakeDocuments } from "@/components/intake-documents";
 import { StatusBadge } from "@/components/ui/status-badge";
 
@@ -36,6 +37,7 @@ export default async function IntakeCasePage({ params, searchParams }: {
     </div>
     {error && <FeedbackNotice tone="error">{error}</FeedbackNotice>}
     {message && <FeedbackNotice tone="success">{message}</FeedbackNotice>}
+    <IntakeNextAction project={project} actorId={user.id} officer onCase />
     <dl className="grid gap-x-6 gap-y-3 border-y border-slate-200 py-4 text-sm sm:grid-cols-2 lg:grid-cols-3">
       {[
         ["Requester", project.verifiedRequester?.name ?? project.student.displayName], ["Requester email", project.verifiedRequester?.email ?? project.student.email],
@@ -50,9 +52,9 @@ export default async function IntakeCasePage({ params, searchParams }: {
     {project.abstract && <p className="whitespace-pre-wrap break-words text-sm text-slate-700">{project.abstract}</p>}
     {project.initialReviewComment && <p className="whitespace-pre-wrap break-words border-l-2 border-ise-maroon pl-3 text-sm">{project.initialReviewComment}</p>}
     <div className="flex flex-wrap gap-4 text-sm font-semibold text-ise-maroon">
-      <Link href={`/projects/${project.id}`}>Project Details</Link><Link href={`/projects/${project.id}/workflow`} className="inline-flex items-center gap-1">Approval Workflow<ArrowRight className="h-4 w-4" /></Link>
+      <Link href={`/projects/${project.id}`}>Project Details</Link><Link href={`/projects/${project.id}/workflow`} className="inline-flex items-center gap-1">Workflow Configuration<ArrowRight className="h-4 w-4" /></Link>
     </div>
-    <IntakeDocuments documents={project.documents} />
+    <div id="supporting-documents" className="scroll-mt-20"><IntakeDocuments documents={project.documents} /></div>
     <IntakeCaseActions project={project} actorId={user.id} officers={profiles.filter((person) => isIntakeOfficer(person.role, person.isActive))} reviewedVersionId={reviewedVersion?.id} />
     <section className="border-t border-slate-200 pt-4"><h3 className="mb-3 text-lg font-semibold">Intake History</h3>
       {!history.length ? <p className="text-sm text-slate-500">No intake events recorded.</p> : <ol className="divide-y divide-slate-100">

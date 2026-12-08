@@ -6,7 +6,7 @@ import { canTransitionIntake, type IntakeTransition } from "@/lib/intake";
 import type { Project } from "@/lib/types";
 import { IntakeSubmitButton } from "./intake-submit-button";
 
-const labels = { claim: "Claim Case", review_pass: "Pass Initial Review", revision: "Request Revision", reject: "Reject Case", release: "Release to Incoming", reassign: "Reassign Case" };
+const labels = { claim: "Claim Case", review_pass: "Pass Initial Review", revision: "Request Revision", reject: "Reject Project", release: "Release to Incoming", reassign: "Reassign Case" };
 type Officer = { id: string; displayName: string };
 function ActionFields({ action, owners, reviewedVersionId }: { action: IntakeTransition["action"]; owners: Officer[]; reviewedVersionId?: string }) {
   const { pending } = useFormStatus();
@@ -30,7 +30,7 @@ export function IntakeCaseActions({ project, actorId, officers, reviewedVersionI
   const available = (Object.keys(labels) as IntakeTransition["action"][]).filter((action) => canTransitionIntake(project, actorId, action));
   const owners = officers.filter((officer) => officer.id !== project.assignedStaff?.id && officer.id !== (project.verifiedRequester?.authUserId ?? project.student.id));
   if (!available.length) return null;
-  return <section className="space-y-3 border-t border-slate-200 pt-4">
+  return <section id="case-actions" className="scroll-mt-20 space-y-3 border-t border-slate-200 pt-4">
     <h3 className="text-lg font-semibold text-slate-950">Case Actions</h3>
     {available.map((action) => <form key={action} action={transitionIntakeProjectAction.bind(null, project.id)} className="border-b border-slate-100 pb-3">
       <input type="hidden" name="action" value={action} />

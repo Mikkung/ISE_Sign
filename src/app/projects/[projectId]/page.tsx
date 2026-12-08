@@ -12,6 +12,7 @@ import {
   uploadActivitySummaryReportAction,
   uploadCompletedDocumentAction
 } from "@/app/actions/projects";
+import { IntakeNextAction } from "@/components/intake-next-action";
 import { ApprovalStatusCard } from "@/components/approval-status-card";
 import { ProjectCancelDialog } from "@/components/project-cancel-dialog";
 import { StatusBadge } from "@/components/ui/status-badge";
@@ -135,146 +136,13 @@ export default async function ProjectDetailPage({
         </section>
       ) : null}
       {!isIntake || project.workflowActivatedAt ? <ApprovalStatusCard project={project} viewerRole={role} /> : null}
-      <section className="rounded border border-slate-200 bg-white p-5 shadow-panel">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div>
-            <h3 className="font-semibold text-slate-950">Final Document</h3>
-            {project.status === "completed" ? (
-              completedDocument ? (
-                <p className="mt-1 text-sm text-emerald-700">Available</p>
-              ) : (
-                <p className="mt-1 text-sm text-amber-700">Pending External Processing</p>
-              )
-            ) : (
-              <p className="mt-1 text-sm text-slate-500">Available after approval completion and external processing.</p>
-            )}
-          </div>
-          {completedDocument ? (
-            <div className="flex gap-2">
-              <Link
-                href={`/api/documents/${completedDocument.latestVersion.id}/download`}
-                className="rounded border border-slate-300 px-3 py-2 text-sm font-semibold"
-              >
-                View
-              </Link>
-              <Link
-                href={`/api/documents/${completedDocument.latestVersion.id}/download`}
-                className="rounded bg-ise-maroon px-3 py-2 text-sm font-semibold text-white"
-              >
-                Download
-              </Link>
-            </div>
-          ) : null}
-        </div>
-        {completedDocument ? (
-          <div className="mt-4 rounded border border-slate-200 bg-slate-50 p-3 text-sm">
-            <p className="font-medium text-slate-900">{completedDocument.latestVersion.originalFileName}</p>
-            <p className="mt-1 text-slate-500">
-              Uploaded: {new Date(completedDocument.latestVersion.uploadedAt).toLocaleString()} · v{completedDocument.latestVersion.versionNumber}
-            </p>
-          </div>
-        ) : project.status === "completed" ? (
-          <p className="mt-4 rounded border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
-            The approval process is complete. The final document will be available here after external processing is completed.
-          </p>
-        ) : null}
-        {canUploadCompletedDocument ? (
-          <form action={uploadCompletedDocumentAction.bind(null, project.id)} className="mt-4 grid gap-3 md:grid-cols-[1fr_auto]">
-            <div>
-              <label htmlFor="completed-document-file" className="block text-sm font-medium text-slate-700">
-                {completedDocument ? "Upload New Version" : "Upload Completed Document"}
-              </label>
-              <DocumentFileInput
-                id="completed-document-file"
-                name="file"
-                required
-                className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-sm"
-              />
-              <p className="mt-1 text-xs text-slate-500">
-                This document will be provided to the requester as the final completed document.
-              </p>
-            </div>
-            <PendingButton pendingLabel="Uploading and verifying file…" className="self-end rounded bg-ise-maroon px-3 py-2 text-sm font-semibold text-white">
-              {completedDocument ? "Upload New Version" : "Upload Completed Document"}
-            </PendingButton>
-          </form>
-        ) : null}
+      {isIntake && user && <IntakeNextAction project={project} actorId={user.id} officer={isActiveOfficer} />}
+      {(!isIntake || project.workflow.length > 0) && (
+      <section>
+        <h3 className="mb-3 text-lg font-semibold text-slate-950">Approval workflow</h3>
+        <WorkflowTimeline steps={project.workflow} />
       </section>
-      <section className="rounded border border-slate-200 bg-white p-5 shadow-panel">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div>
-            <h3 className="font-semibold text-slate-950">Activity Summary Report</h3>
-            {project.status === "completed" ? (
-              activitySummaryReport ? (
-                <p className="mt-1 text-sm text-emerald-700">Available</p>
-              ) : (
-                <p className="mt-1 text-sm text-slate-500">Requester upload is available after approval completion.</p>
-              )
-            ) : (
-              <p className="mt-1 text-sm text-slate-500">Available after approval completion.</p>
-            )}
-          </div>
-          {activitySummaryReport ? (
-            <div className="flex gap-2">
-              <Link
-                href={`/api/documents/${activitySummaryReport.latestVersion.id}/download`}
-                className="rounded border border-slate-300 px-3 py-2 text-sm font-semibold"
-              >
-                View
-              </Link>
-              <Link
-                href={`/api/documents/${activitySummaryReport.latestVersion.id}/download`}
-                className="rounded bg-ise-maroon px-3 py-2 text-sm font-semibold text-white"
-              >
-                Download
-              </Link>
-            </div>
-          ) : null}
-        </div>
-        {activitySummaryReport ? (
-          <div className="mt-4 rounded border border-slate-200 bg-slate-50 p-3 text-sm">
-            <p className="font-medium text-slate-900">{activitySummaryReport.latestVersion.originalFileName}</p>
-            <p className="mt-1 text-slate-500">
-              Uploaded: {new Date(activitySummaryReport.latestVersion.uploadedAt).toLocaleString()} · v{activitySummaryReport.latestVersion.versionNumber}
-            </p>
-          </div>
-        ) : null}
-        {canUploadActivitySummaryReport ? (
-          <form action={uploadActivitySummaryReportAction.bind(null, project.id)} className="mt-4 grid gap-3 md:grid-cols-[1fr_auto]">
-            <div>
-              <label htmlFor="summary-report-file" className="block text-sm font-medium text-slate-700">
-                {activitySummaryReport ? "Upload New Summary Report Version" : "Upload Summary Report"}
-              </label>
-              <DocumentFileInput
-                id="summary-report-file"
-                name="file"
-                required
-                className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-sm"
-              />
-              <p className="mt-1 text-xs text-slate-500">
-                Upload one combined report containing expenses, assessment results, photos, and other closeout materials.
-              </p>
-            </div>
-            <PendingButton pendingLabel="Uploading and verifying file…" className="self-end rounded bg-ise-maroon px-3 py-2 text-sm font-semibold text-white">
-              {activitySummaryReport ? "Upload New Version" : "Upload Report"}
-            </PendingButton>
-          </form>
-        ) : null}
-      </section>
-      <section className="rounded border border-slate-200 bg-white p-5 shadow-panel">
-        <h3 className="font-semibold text-slate-950">Project Closure</h3>
-        <p className="mt-1 text-sm text-slate-600">Closeout deadline: {project.closureDeadline ?? "-"}</p>
-        {project.endDate?.slice(5, 7) === "06" ? <p className="mt-1 text-sm text-slate-600">June activities may be closed through July 31.</p> : null}
-        {project.closure ? (
-          <div className="mt-4 space-y-2 text-sm text-emerald-800">
-            <p className="font-semibold">Closed on {new Date(project.closure.closedAt).toLocaleDateString("en-GB", { timeZone: "Asia/Bangkok" })}</p>
-            <label className="flex items-start gap-3"><input type="checkbox" checked={project.closure.activityConfirmed} disabled className="mt-1" /><span>{closureConfirmationLabels.activity}</span></label>
-            <label className="flex items-start gap-3"><input type="checkbox" checked={project.closure.financeConfirmed} disabled className="mt-1" /><span>{closureConfirmationLabels.finance}</span></label>
-          </div>
-        ) : ownerId === user?.id && profile?.is_active !== false ? (
-          <ProjectClosureForm projectId={project.id} blockedReason={closureBlockedReason} />
-        ) : <p className="mt-3 text-sm text-slate-500">Pending requester closure.</p>}
-      </section>
+      )}
       <div className="grid gap-4 lg:grid-cols-3">
         <section className="rounded border border-slate-200 bg-white p-4 shadow-panel lg:col-span-2">
           <h3 className="font-semibold text-slate-950">Project information</h3>
@@ -418,10 +286,6 @@ export default async function ProjectDetailPage({
           </div>
         </section>
       </div>
-      <section>
-        <h3 className="mb-3 text-lg font-semibold text-slate-950">Approval workflow</h3>
-        <WorkflowTimeline steps={project.workflow} />
-      </section>
       <section className="rounded border border-slate-200 bg-white p-4 shadow-panel">
         <h3 className="font-semibold text-slate-950">Shared comments</h3>
         <form action={addSharedCommentAction.bind(null, project.id)} className="mt-3 flex gap-2">
@@ -450,6 +314,149 @@ export default async function ProjectDetailPage({
           )}
         </div>
       </section>
+      <details open={project.status === "completed"} className="space-y-3 rounded border border-slate-200 bg-slate-50 p-4">
+        <summary className="cursor-pointer font-semibold text-slate-950">Final Documents and Closure</summary>
+      <section className="rounded border border-slate-200 bg-white p-5 shadow-panel">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div>
+            <h3 className="font-semibold text-slate-950">Final Document</h3>
+            {project.status === "completed" ? (
+              completedDocument ? (
+                <p className="mt-1 text-sm text-emerald-700">Available</p>
+              ) : (
+                <p className="mt-1 text-sm text-amber-700">Pending External Processing</p>
+              )
+            ) : (
+              <p className="mt-1 text-sm text-slate-500">Available after approval completion and external processing.</p>
+            )}
+          </div>
+          {completedDocument ? (
+            <div className="flex gap-2">
+              <Link
+                href={`/api/documents/${completedDocument.latestVersion.id}/download`}
+                className="rounded border border-slate-300 px-3 py-2 text-sm font-semibold"
+              >
+                View
+              </Link>
+              <Link
+                href={`/api/documents/${completedDocument.latestVersion.id}/download`}
+                className="rounded bg-ise-maroon px-3 py-2 text-sm font-semibold text-white"
+              >
+                Download
+              </Link>
+            </div>
+          ) : null}
+        </div>
+        {completedDocument ? (
+          <div className="mt-4 rounded border border-slate-200 bg-slate-50 p-3 text-sm">
+            <p className="font-medium text-slate-900">{completedDocument.latestVersion.originalFileName}</p>
+            <p className="mt-1 text-slate-500">
+              Uploaded: {new Date(completedDocument.latestVersion.uploadedAt).toLocaleString()} · v{completedDocument.latestVersion.versionNumber}
+            </p>
+          </div>
+        ) : project.status === "completed" ? (
+          <p className="mt-4 rounded border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+            The approval process is complete. The final document will be available here after external processing is completed.
+          </p>
+        ) : null}
+        {canUploadCompletedDocument ? (
+          <form action={uploadCompletedDocumentAction.bind(null, project.id)} className="mt-4 grid gap-3 md:grid-cols-[1fr_auto]">
+            <div>
+              <label htmlFor="completed-document-file" className="block text-sm font-medium text-slate-700">
+                {completedDocument ? "Upload New Version" : "Upload Completed Document"}
+              </label>
+              <DocumentFileInput
+                id="completed-document-file"
+                name="file"
+                required
+                className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-sm"
+              />
+              <p className="mt-1 text-xs text-slate-500">
+                This document will be provided to the requester as the final completed document.
+              </p>
+            </div>
+            <PendingButton pendingLabel="Uploading and verifying file…" className="self-end rounded bg-ise-maroon px-3 py-2 text-sm font-semibold text-white">
+              {completedDocument ? "Upload New Version" : "Upload Completed Document"}
+            </PendingButton>
+          </form>
+        ) : null}
+      </section>
+      <section className="rounded border border-slate-200 bg-white p-5 shadow-panel">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div>
+            <h3 className="font-semibold text-slate-950">Activity Summary Report</h3>
+            {project.status === "completed" ? (
+              activitySummaryReport ? (
+                <p className="mt-1 text-sm text-emerald-700">Available</p>
+              ) : (
+                <p className="mt-1 text-sm text-slate-500">Requester upload is available after approval completion.</p>
+              )
+            ) : (
+              <p className="mt-1 text-sm text-slate-500">Available after approval completion.</p>
+            )}
+          </div>
+          {activitySummaryReport ? (
+            <div className="flex gap-2">
+              <Link
+                href={`/api/documents/${activitySummaryReport.latestVersion.id}/download`}
+                className="rounded border border-slate-300 px-3 py-2 text-sm font-semibold"
+              >
+                View
+              </Link>
+              <Link
+                href={`/api/documents/${activitySummaryReport.latestVersion.id}/download`}
+                className="rounded bg-ise-maroon px-3 py-2 text-sm font-semibold text-white"
+              >
+                Download
+              </Link>
+            </div>
+          ) : null}
+        </div>
+        {activitySummaryReport ? (
+          <div className="mt-4 rounded border border-slate-200 bg-slate-50 p-3 text-sm">
+            <p className="font-medium text-slate-900">{activitySummaryReport.latestVersion.originalFileName}</p>
+            <p className="mt-1 text-slate-500">
+              Uploaded: {new Date(activitySummaryReport.latestVersion.uploadedAt).toLocaleString()} · v{activitySummaryReport.latestVersion.versionNumber}
+            </p>
+          </div>
+        ) : null}
+        {canUploadActivitySummaryReport ? (
+          <form action={uploadActivitySummaryReportAction.bind(null, project.id)} className="mt-4 grid gap-3 md:grid-cols-[1fr_auto]">
+            <div>
+              <label htmlFor="summary-report-file" className="block text-sm font-medium text-slate-700">
+                {activitySummaryReport ? "Upload New Summary Report Version" : "Upload Summary Report"}
+              </label>
+              <DocumentFileInput
+                id="summary-report-file"
+                name="file"
+                required
+                className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-sm"
+              />
+              <p className="mt-1 text-xs text-slate-500">
+                Upload one combined report containing expenses, assessment results, photos, and other closeout materials.
+              </p>
+            </div>
+            <PendingButton pendingLabel="Uploading and verifying file…" className="self-end rounded bg-ise-maroon px-3 py-2 text-sm font-semibold text-white">
+              {activitySummaryReport ? "Upload New Version" : "Upload Report"}
+            </PendingButton>
+          </form>
+        ) : null}
+      </section>
+      <section className="rounded border border-slate-200 bg-white p-5 shadow-panel">
+        <h3 className="font-semibold text-slate-950">Project Closure</h3>
+        <p className="mt-1 text-sm text-slate-600">Closeout deadline: {project.closureDeadline ?? "-"}</p>
+        {project.endDate?.slice(5, 7) === "06" ? <p className="mt-1 text-sm text-slate-600">June activities may be closed through July 31.</p> : null}
+        {project.closure ? (
+          <div className="mt-4 space-y-2 text-sm text-emerald-800">
+            <p className="font-semibold">Closed on {new Date(project.closure.closedAt).toLocaleDateString("en-GB", { timeZone: "Asia/Bangkok" })}</p>
+            <label className="flex items-start gap-3"><input type="checkbox" checked={project.closure.activityConfirmed} disabled className="mt-1" /><span>{closureConfirmationLabels.activity}</span></label>
+            <label className="flex items-start gap-3"><input type="checkbox" checked={project.closure.financeConfirmed} disabled className="mt-1" /><span>{closureConfirmationLabels.finance}</span></label>
+          </div>
+        ) : ownerId === user?.id && profile?.is_active !== false ? (
+          <ProjectClosureForm projectId={project.id} blockedReason={closureBlockedReason} />
+        ) : <p className="mt-3 text-sm text-slate-500">Pending requester closure.</p>}
+      </section>
+      </details>
     </div>
   );
 }
