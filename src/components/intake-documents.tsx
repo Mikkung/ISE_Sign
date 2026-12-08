@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { ExternalLink, FileText } from "lucide-react";
 import type { Project } from "@/lib/types";
+import { IntakePdfPreview } from "./intake-pdf-preview";
 import { latestIntakeReviewVersion } from "@/lib/intake";
 
 export function IntakeDocuments({ documents }: { documents: Project["documents"] }) {
@@ -22,8 +23,10 @@ export function IntakeDocuments({ documents }: { documents: Project["documents"]
           <ExternalLink className="h-4 w-4" aria-hidden="true" />Open Document
         </a>
       </div>
+      {selected?.active === false && <p className="text-sm text-amber-800">This is a previous version. Return to the current submitted version before recording a review decision.</p>}
       {selected && <p className="break-all text-xs text-slate-500">SHA-256: {selected.sha256Hash}</p>}
-      {selected && (selected.mimeType === "application/pdf" || selected.mimeType.startsWith("image/")) &&
+      {selected?.mimeType === "application/pdf" && <IntakePdfPreview key={selected.id} endpoint={endpoint + "?preview=1"} fileName={selected.originalFileName} />}
+      {selected?.mimeType.startsWith("image/") &&
         <iframe key={selected.id} src={endpoint} title={`Preview ${selected.originalFileName}`} sandbox="allow-same-origin" referrerPolicy="no-referrer" className="h-[32rem] w-full rounded border border-slate-200 bg-white" />}
     </>}
   </section>;

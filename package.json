@@ -25,6 +25,7 @@
     "next": "^16.4.6",
     "nodemailer": "^10.6.1",
     "pdf-lib": "^1.17.1",
+    "pdfjs-dist": "^5.7.284",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "recharts": "^3.10.1",

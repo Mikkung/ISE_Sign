@@ -7,6 +7,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 const state = vi.hoisted(() => ({ pending: false }));
 vi.mock("react-dom", async (original) => ({ ...await original<typeof import("react-dom")>(), useFormStatus: () => ({ pending: state.pending }) }));
+vi.mock("../components/intake-pdf-preview", () => ({ IntakePdfPreview: ({ endpoint }: { endpoint: string }) => createElement("div", { "data-preview-url": endpoint }) }));
 vi.mock("@/app/actions/intake", () => ({ transitionIntakeProjectAction: vi.fn(), saveIntakeWorkflowAction: vi.fn(), activateIntakeWorkflowAction: vi.fn() }));
 vi.mock("@/lib/data", () => ({ intakePageSize: 25, listIntakeProfiles: vi.fn(async () => []), listIntakeTemplates: vi.fn(async () => []) }));
 import { IntakeWorkspace } from "../components/intake-workspace";
@@ -50,7 +51,8 @@ describe("intake UI with mocks only, not deployed authorization", () => {
   it("previews documents through the secured endpoint before claim, never a public storage URL", () => {
     const document = { documentType: "Attachment", versions: [{ id: "latest", active: true, fileSize: 100, uploadedAt: "2026-12-01", mimeType: "application/pdf", originalFileName: "proposal.pdf", versionNumber: 1, sha256Hash: "abc" }] };
     const { container } = render(createElement(IntakeDocuments, { documents: [document] as Project["documents"] }));
-    expect(container.querySelector("iframe")?.getAttribute("src")).toBe("/api/documents/latest/download");
+    expect(container.querySelector("[data-preview-url]")?.getAttribute("data-preview-url")).toBe("/api/documents/latest/download?preview=1");
+    expect(container.querySelector("iframe")).toBeNull();
     expect(screen.getByRole("link", { name: "Open Document" }).getAttribute("href")).toBe("/api/documents/latest/download");
     expect(container.innerHTML).not.toContain("storage/v1/object/public");
   });
