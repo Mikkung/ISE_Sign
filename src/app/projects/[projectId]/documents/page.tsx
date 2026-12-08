@@ -1,4 +1,7 @@
-import Link from "next/link";
+import { FeedbackNotice } from "@/components/ui/feedback-notice";
+import { DocumentFileInput } from "@/components/ui/document-file-input";
+import { PendingButton } from "@/components/ui/pending-button";
+import Link from "@/components/ui/navigation-link";
 import { notFound } from "next/navigation";
 import { submitProjectAction, uploadDocumentVersionAction } from "@/app/actions/projects";
 import {
@@ -17,10 +20,10 @@ export default async function ProjectDocumentsPage({
   searchParams
 }: {
   params: Promise<{ projectId: string }>;
-  searchParams: Promise<{ error?: string }>;
+  searchParams: Promise<{ error?: string; message?: string }>;
 }) {
   const { projectId } = await params;
-  const { error } = await searchParams;
+  const { error, message } = await searchParams;
   const project = await getProject(projectId);
 
   if (!project) {
@@ -68,24 +71,25 @@ export default async function ProjectDocumentsPage({
         </div>
         {editability?.allowed && ["draft", "revision_required"].includes(project.status) ? (
           <form action={submitProjectAction.bind(null, project.id)}>
-            <button className="rounded bg-ise-maroon px-3 py-2 text-sm font-semibold text-white">Submit project</button>
+            <PendingButton pendingLabel={project.status === "revision_required" ? "Resubmitting project…" : "Submitting project…"} className="rounded bg-ise-maroon px-3 py-2 text-sm font-semibold text-white">Submit project</PendingButton>
           </form>
         ) : null}
       </div>
+      {message && <FeedbackNotice tone="success">{message}</FeedbackNotice>}
       {error ? (
-        <p className="rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
-          {error}
-        </p>
+        <FeedbackNotice tone="error">{error}</FeedbackNotice>
       ) : null}
       {editability?.allowed ? (
         <div className="rounded border border-slate-200 bg-white p-4">
           <form action={uploadDocumentVersionAction.bind(null, project.id)} className="grid gap-3 md:grid-cols-5">
-            <input
-              name="file"
-              type="file"
-              required
-              className="rounded border border-slate-300 px-3 py-2 text-sm md:col-span-2"
-            />
+            <div className="min-w-0 md:col-span-2">
+              <DocumentFileInput
+                name="file"
+                required
+                aria-label="Document file"
+                className="w-full rounded border border-slate-300 px-3 py-2 text-sm"
+              />
+            </div>
             <input
               name="documentType"
               defaultValue="Project document"
@@ -96,7 +100,7 @@ export default async function ProjectDocumentsPage({
               placeholder="Revision note"
               className="rounded border border-slate-300 px-3 py-2 text-sm"
             />
-            <button className="rounded bg-ise-maroon px-3 py-2 text-sm font-semibold text-white">Upload version</button>
+            <PendingButton pendingLabel="Uploading and verifying version…" className="rounded bg-ise-maroon px-3 py-2 text-sm font-semibold text-white">Upload version</PendingButton>
           </form>
         </div>
       ) : editability ? (

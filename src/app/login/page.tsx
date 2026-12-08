@@ -1,3 +1,4 @@
+import { PendingButton } from "@/components/ui/pending-button";
 import { redirect } from "next/navigation";
 import { loginAction, sendStudentLoginCodeAction, verifyStudentLoginCodeAction } from "@/app/actions/auth";
 import { StudentCodeSubmitButton } from "@/app/login/student-code-submit-button";
@@ -62,12 +63,12 @@ export default async function LoginPage({
             <h2 className="text-lg font-semibold text-slate-950">Requester Sign In</h2>
             <p className="mt-1 text-sm text-slate-500">Requesters sign in with a six-digit email verification code.</p>
             {studentError ? (
-              <p className="mt-4 rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+              <p role="alert" className="mt-4 rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
                 {studentError}
               </p>
             ) : null}
             {codeSent && !studentError ? (
-              <p className="mt-4 rounded border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-700">
+              <p role="status" className="mt-4 rounded border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-700">
                 If this email can sign in, check your inbox and junk folder for a six-digit code.
               </p>
             ) : null}
@@ -102,9 +103,9 @@ export default async function LoginPage({
                     className="mt-1 w-full rounded border border-slate-300 px-3 py-2"
                   />
                 </label>
-                <button className="w-full rounded bg-ise-maroon px-4 py-2 text-sm font-semibold text-white hover:bg-ise-maroonDark">
+                <PendingButton pendingLabel="Verifying code…" className="w-full rounded bg-ise-maroon px-4 py-2 text-sm font-semibold text-white hover:bg-ise-maroonDark">
                   Verify and Sign In
-                </button>
+                </PendingButton>
               </form>
             ) : null}
           </section>
@@ -117,7 +118,7 @@ export default async function LoginPage({
               </p>
             ) : null}
             {error ? (
-              <p className="mt-4 rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+              <p role="alert" className="mt-4 rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
                 {error}
               </p>
             ) : null}
@@ -143,9 +144,9 @@ export default async function LoginPage({
                   className="mt-1 w-full rounded border border-slate-300 px-3 py-2"
                 />
               </label>
-              <button className="w-full rounded border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-800 hover:border-ise-maroon">
+              <PendingButton pendingLabel="Signing in…" className="w-full rounded border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-800 hover:border-ise-maroon">
                 Sign In
-              </button>
+              </PendingButton>
             </form>
             <a href="/forgot-password" className="mt-4 inline-flex text-sm font-semibold text-ise-maroon hover:underline">
               Forgot password?

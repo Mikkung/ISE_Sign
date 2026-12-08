@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/ui/navigation-link";
 import { Activity, CheckCircle2, Clock3, FileText, Percent, TimerReset } from "lucide-react";
 import { ApproverResponseTable } from "@/components/dashboard/approver-response-table";
 import { BottleneckCard } from "@/components/dashboard/bottleneck-card";

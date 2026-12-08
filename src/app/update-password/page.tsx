@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/ui/navigation-link";
 import { updatePasswordAction } from "@/app/actions/auth";
 import { UpdatePasswordSubmitButton } from "./update-password-submit-button";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
@@ -20,7 +20,7 @@ export default async function UpdatePasswordPage({
         <section className="w-full max-w-md rounded border border-slate-200 bg-white p-6 shadow-panel">
           <p className="text-sm font-semibold text-ise-maroon">ISE Project Approval</p>
           <h1 className="mt-2 text-2xl font-semibold text-slate-950">No active password reset session</h1>
-          <p className="mt-4 rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+          <p role="alert" className="mt-4 rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
             If you just updated your password, sign in with the new one. Otherwise, open the latest reset link in the browser where you requested it or request a new link.
           </p>
           <Link href="/login" className="mt-5 mr-4 inline-flex text-sm font-semibold text-ise-maroon hover:underline">
@@ -43,7 +43,7 @@ export default async function UpdatePasswordPage({
         <p className="text-sm font-semibold text-ise-maroon">ISE Project Approval</p>
         <h1 className="mt-2 text-2xl font-semibold text-slate-950">Set a new password</h1>
         {error ? (
-          <p className="mt-4 rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+          <p role="alert" className="mt-4 rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
             {error}
           </p>
         ) : null}

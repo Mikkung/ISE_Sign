@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/ui/navigation-link";
 import { ProjectTable } from "@/components/project-table";
 import { getAuthenticatedRequesterIdentity } from "@/lib/student-directory";
 import { listProjectTypes, listProjectsFiltered } from "@/lib/data";

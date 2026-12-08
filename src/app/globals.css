@@ -46,3 +46,24 @@ textarea {
     background: #ffffff;
   }
 }
+
+.ise-route-progress {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 70;
+  height: 3px;
+  background: var(--ise-maroon);
+  transform: scaleX(.65);
+  transform-origin: left;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ise-route-progress {
+    animation: ise-route-progress 1.6s ease-out both;
+  }
+}
+
+@keyframes ise-route-progress {
+  from { transform: scaleX(.2); }
+  to { transform: scaleX(.9); }
+}

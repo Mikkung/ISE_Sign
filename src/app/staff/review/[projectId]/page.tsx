@@ -1,4 +1,6 @@
-import Link from "next/link";
+import { FeedbackNotice } from "@/components/ui/feedback-notice";
+import { PendingButton } from "@/components/ui/pending-button";
+import Link from "@/components/ui/navigation-link";
 import { notFound, redirect } from "next/navigation";
 import { staffReviewAction } from "@/app/actions/projects";
 import { StatusBadge } from "@/components/ui/status-badge";
@@ -40,14 +42,10 @@ export default async function StaffReviewDetailPage({
       <section className="grid gap-4 lg:grid-cols-3">
         <form action={staffReviewAction.bind(null, project.id)} className="space-y-3 rounded border border-slate-200 bg-white p-4 lg:col-span-2">
           {error ? (
-            <p className="rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
-              {error}
-            </p>
+            <FeedbackNotice tone="error">{error}</FeedbackNotice>
           ) : null}
           {message ? (
-            <p className="rounded border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-700">
-              {message}
-            </p>
+            <FeedbackNotice tone="success">{message}</FeedbackNotice>
           ) : null}
           <section className="rounded border border-slate-200 bg-slate-50 p-4 text-sm">
             <h3 className="font-semibold text-slate-950">Verified Requester Identity</h3>
@@ -95,9 +93,9 @@ export default async function StaffReviewDetailPage({
             <textarea name="revisionReason" rows={3} className="mt-1 w-full rounded border border-slate-300 px-3 py-2" />
           </label>
           <div className="flex flex-wrap gap-2">
-            <button name="intent" value="revision" className="rounded border border-slate-300 px-3 py-2 text-sm font-semibold">Request Revision</button>
-            <button name="intent" value="reject" className="rounded border border-red-300 px-3 py-2 text-sm font-semibold text-red-700">Reject</button>
-            <button name="intent" value="complete" className="rounded bg-ise-maroon px-3 py-2 text-sm font-semibold text-white">Approve Active Step</button>
+            <PendingButton pendingLabel="Requesting revision…" name="intent" value="revision" className="rounded border border-slate-300 px-3 py-2 text-sm font-semibold">Request Revision</PendingButton>
+            <PendingButton pendingLabel="Rejecting project…" name="intent" value="reject" className="rounded border border-red-300 px-3 py-2 text-sm font-semibold text-red-700">Reject</PendingButton>
+            <PendingButton pendingLabel="Approving step…" name="intent" value="complete" className="rounded bg-ise-maroon px-3 py-2 text-sm font-semibold text-white">Approve Active Step</PendingButton>
           </div>
         </form>
         <aside className="rounded border border-slate-200 bg-white p-4">

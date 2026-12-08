@@ -1423,7 +1423,9 @@ export async function finalizeProjectUploadAction(input: z.infer<typeof finalize
   revalidatePath("/projects");
   revalidatePath("/dashboard");
 
-  return { ok: true as const, projectId, redirectTo: `/projects/${projectId}` };
+  return { ok: true as const, projectId, redirectTo: projectUrl(projectId, {
+    message: payload.intent === "draft" ? "Project draft saved." : "Project submitted."
+  }) };
 }
 
 export async function createProjectAction(formData: FormData) {
@@ -1712,6 +1714,7 @@ export async function uploadDocumentVersionAction(projectId: string, formData: F
   });
   revalidatePath(`/projects/${projectId}`);
   revalidatePath(`/projects/${projectId}/documents`);
+  redirect(projectDocumentsUrl(projectId, { message: "Document version uploaded." }));
 }
 
 export async function uploadCompletedDocumentAction(projectId: string, formData: FormData) {
@@ -2048,7 +2051,7 @@ export async function submitProjectAction(projectId: string) {
     revalidatePath(`/projects/${projectId}/documents`);
     revalidatePath("/projects");
     revalidatePath("/admin/intake");
-    return;
+    redirect(projectUrl(projectId, { message: project.status === "revision_required" ? "Project resubmitted." : "Project submitted." }));
   }
 
   if (!project.advisor_id) {
@@ -2118,6 +2121,7 @@ export async function submitProjectAction(projectId: string) {
   });
   revalidatePath(`/projects/${projectId}`);
   revalidatePath("/projects");
+  redirect(projectUrl(projectId, { message: project.status === "revision_required" ? "Project resubmitted." : "Project submitted." }));
 }
 
 export async function cancelProjectAction(projectId: string, formData: FormData) {

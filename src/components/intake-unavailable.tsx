@@ -1,5 +1,5 @@
 import { AlertTriangle } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/ui/navigation-link";
 import { intakeUnavailableMessage } from "@/lib/intake";
 
 export function IntakeUnavailable({ message = intakeUnavailableMessage }: { message?: string }) {

@@ -1,4 +1,7 @@
-import Link from "next/link";
+import { FeedbackNotice } from "@/components/ui/feedback-notice";
+import { DocumentFileInput } from "@/components/ui/document-file-input";
+import { PendingButton } from "@/components/ui/pending-button";
+import Link from "@/components/ui/navigation-link";
 import { notFound } from "next/navigation";
 import {
   addSharedCommentAction,
@@ -88,10 +91,10 @@ export default async function ProjectDetailPage({
         ← Back to Projects
       </Link>
       {error ? (
-        <p className="rounded border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</p>
+        <FeedbackNotice tone="error">{error}</FeedbackNotice>
       ) : null}
       {message ? (
-        <p className="rounded border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-700">{message}</p>
+        <FeedbackNotice tone="success">{message}</FeedbackNotice>
       ) : null}
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
@@ -178,12 +181,12 @@ export default async function ProjectDetailPage({
         {canUploadCompletedDocument ? (
           <form action={uploadCompletedDocumentAction.bind(null, project.id)} className="mt-4 grid gap-3 md:grid-cols-[1fr_auto]">
             <div>
-              <label className="block text-sm font-medium text-slate-700">
+              <label htmlFor="completed-document-file" className="block text-sm font-medium text-slate-700">
                 {completedDocument ? "Upload New Version" : "Upload Completed Document"}
               </label>
-              <input
+              <DocumentFileInput
+                id="completed-document-file"
                 name="file"
-                type="file"
                 required
                 className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-sm"
               />
@@ -191,9 +194,9 @@ export default async function ProjectDetailPage({
                 This document will be provided to the requester as the final completed document.
               </p>
             </div>
-            <button className="self-end rounded bg-ise-maroon px-3 py-2 text-sm font-semibold text-white">
+            <PendingButton pendingLabel="Uploading and verifying file…" className="self-end rounded bg-ise-maroon px-3 py-2 text-sm font-semibold text-white">
               {completedDocument ? "Upload New Version" : "Upload Completed Document"}
-            </button>
+            </PendingButton>
           </form>
         ) : null}
       </section>
@@ -239,12 +242,12 @@ export default async function ProjectDetailPage({
         {canUploadActivitySummaryReport ? (
           <form action={uploadActivitySummaryReportAction.bind(null, project.id)} className="mt-4 grid gap-3 md:grid-cols-[1fr_auto]">
             <div>
-              <label className="block text-sm font-medium text-slate-700">
+              <label htmlFor="summary-report-file" className="block text-sm font-medium text-slate-700">
                 {activitySummaryReport ? "Upload New Summary Report Version" : "Upload Summary Report"}
               </label>
-              <input
+              <DocumentFileInput
+                id="summary-report-file"
                 name="file"
-                type="file"
                 required
                 className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-sm"
               />
@@ -252,9 +255,9 @@ export default async function ProjectDetailPage({
                 Upload one combined report containing expenses, assessment results, photos, and other closeout materials.
               </p>
             </div>
-            <button className="self-end rounded bg-ise-maroon px-3 py-2 text-sm font-semibold text-white">
+            <PendingButton pendingLabel="Uploading and verifying file…" className="self-end rounded bg-ise-maroon px-3 py-2 text-sm font-semibold text-white">
               {activitySummaryReport ? "Upload New Version" : "Upload Report"}
-            </button>
+            </PendingButton>
           </form>
         ) : null}
       </section>
@@ -327,7 +330,7 @@ export default async function ProjectDetailPage({
                   max={project.startDate ? getOpeningDeadline(project.startDate, project.travelRequirement ?? "non_immigration") : undefined}
                   className="mt-1 rounded border border-slate-300 px-3 py-2 text-sm" />
               </label>
-              <button type="submit" className="rounded bg-ise-maroon px-3 py-2 text-sm font-semibold text-white">Update Deadline</button>
+              <PendingButton pendingLabel="Saving deadline…" type="submit" className="rounded bg-ise-maroon px-3 py-2 text-sm font-semibold text-white">Update Deadline</PendingButton>
             </form>
           ) : null}
           {canManageDeadlines === true && !project.closure ? (
@@ -342,7 +345,7 @@ export default async function ProjectDetailPage({
                   className="mt-1 rounded border border-slate-300 px-3 py-2 text-sm"
                 />
               </label>
-              <button className="rounded bg-ise-maroon px-3 py-2 text-sm font-semibold text-white">Update Deadline</button>
+              <PendingButton pendingLabel="Saving deadline…" className="rounded bg-ise-maroon px-3 py-2 text-sm font-semibold text-white">Update Deadline</PendingButton>
             </form>
           ) : null}
           {project.verifiedRequester ? (
@@ -408,7 +411,7 @@ export default async function ProjectDetailPage({
             ) : null}
             {canSubmit ? (
               <form action={submitProjectAction.bind(null, project.id)}>
-                <button className="w-full rounded bg-ise-maroon px-3 py-2 text-sm font-semibold text-white">Submit project</button>
+                <PendingButton pendingLabel="Submitting project…" className="w-full rounded bg-ise-maroon px-3 py-2 text-sm font-semibold text-white">Submit project</PendingButton>
               </form>
             ) : null}
             {canCancel ? <ProjectCancelDialog action={cancelProjectAction.bind(null, project.id)} /> : null}
@@ -428,7 +431,7 @@ export default async function ProjectDetailPage({
             placeholder="Add a shared response"
             className="flex-1 rounded border border-slate-300 px-3 py-2 text-sm"
           />
-          <button className="rounded bg-ise-maroon px-3 py-2 text-sm font-semibold text-white">Add</button>
+          <PendingButton pendingLabel="Adding comment…" className="rounded bg-ise-maroon px-3 py-2 text-sm font-semibold text-white">Add</PendingButton>
         </form>
         <div className="mt-4 space-y-3">
           {project.comments.filter((comment) => comment.visibility === "shared").length === 0 ? (

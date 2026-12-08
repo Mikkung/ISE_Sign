@@ -11,7 +11,7 @@ import {
   Trash2,
   Users
 } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/ui/navigation-link";
 import type { ReactNode } from "react";
 import { logoutAction } from "@/app/actions/auth";
 import { createSupabaseServerClient } from "@/lib/supabase/server";

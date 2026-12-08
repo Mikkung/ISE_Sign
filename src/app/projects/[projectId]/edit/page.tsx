@@ -1,4 +1,5 @@
-import Link from "next/link";
+import { PendingButton } from "@/components/ui/pending-button";
+import Link from "@/components/ui/navigation-link";
 import { notFound } from "next/navigation";
 import { redirect } from "next/navigation";
 import { updateProjectAction } from "@/app/actions/projects";
@@ -144,7 +145,7 @@ export default async function EditProjectPage({
           <input name="projectTypeCustom" defaultValue={project.projectTypeCustom ?? ""} maxLength={120} className="mt-1 w-full rounded border border-slate-300 px-3 py-2" />
         </label>
         <ProjectDateFields project={project} />
-        <button className="rounded bg-ise-maroon px-4 py-2 text-sm font-semibold text-white">Save</button>
+        <PendingButton pendingLabel="Saving project…" className="rounded bg-ise-maroon px-4 py-2 text-sm font-semibold text-white">Save</PendingButton>
       </form>
     </div>
   );

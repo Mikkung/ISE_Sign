@@ -1,4 +1,6 @@
-import Link from "next/link";
+import { FeedbackNotice } from "@/components/ui/feedback-notice";
+import { PendingButton } from "@/components/ui/pending-button";
+import Link from "@/components/ui/navigation-link";
 import { notFound, redirect } from "next/navigation";
 import {
   activateWorkflowAction,
@@ -137,10 +139,10 @@ export default async function ProjectWorkflowPage({
           </p>
         </div>
         {error ? (
-          <p className="rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>
+          <FeedbackNotice tone="error">{error}</FeedbackNotice>
         ) : null}
         {message ? (
-          <p className="rounded border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-700">{message}</p>
+          <FeedbackNotice tone="success">{message}</FeedbackNotice>
         ) : null}
         <StudentWorkflowEditor
           action={saveStudentWorkflowAction.bind(null, project.id)}
@@ -183,20 +185,16 @@ export default async function ProjectWorkflowPage({
         </div>
         {project.workflow.length > 0 && !["approval_pending", "partially_approved", "completed"].includes(project.status) ? (
           <form action={activateWorkflowAction.bind(null, project.id)}>
-            <button className="rounded bg-ise-maroon px-3 py-2 text-sm font-semibold text-white">Activate workflow</button>
+            <PendingButton pendingLabel="Starting workflow…" className="rounded bg-ise-maroon px-3 py-2 text-sm font-semibold text-white">Activate workflow</PendingButton>
           </form>
         ) : null}
       </div>
       <div className="rounded border border-slate-200 bg-white p-4">
         {error ? (
-          <p className="mb-3 rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
-            {error}
-          </p>
+          <FeedbackNotice tone="error">{error}</FeedbackNotice>
         ) : null}
         {message ? (
-          <p className="mb-3 rounded border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-700">
-            {message}
-          </p>
+          <FeedbackNotice tone="success">{message}</FeedbackNotice>
         ) : null}
         <form action={addWorkflowStepAction.bind(null, project.id)} className="grid gap-3 lg:grid-cols-6">
           <input name="name" placeholder="Step name" required className="rounded border border-slate-300 px-3 py-2 text-sm" />

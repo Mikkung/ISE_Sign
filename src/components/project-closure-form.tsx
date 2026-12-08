@@ -1,16 +1,15 @@
 "use client";
 
 import { useState } from "react";
-import { useFormStatus } from "react-dom";
+import { PendingButton } from "@/components/ui/pending-button";
 import { closeProjectAction } from "@/app/actions/projects";
 import { closureConfirmationLabels } from "@/lib/project-deadlines";
 
 function CloseButton({ ready }: { ready: boolean }) {
-  const { pending } = useFormStatus();
-  return <button type="submit" disabled={!ready || pending}
+  return <PendingButton pendingLabel="Closing project…" type="submit" disabled={!ready}
     className="rounded bg-ise-maroon px-4 py-2 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:bg-slate-300">
-    {pending ? "Closing..." : "Close Project"}
-  </button>;
+    Close Project
+  </PendingButton>;
 }
 
 export function ProjectClosureForm({ projectId, blockedReason }: { projectId: string; blockedReason?: string | null }) {

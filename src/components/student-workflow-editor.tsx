@@ -2,21 +2,19 @@
 
 import type { FormEvent } from "react";
 import { useMemo, useState } from "react";
-import { useFormStatus } from "react-dom";
+import { PendingButton } from "@/components/ui/pending-button";
 import { defaultStudentWorkflow, labelForWorkflowRole, newStudentWorkflowStep, validateStudentWorkflow, type StudentWorkflowStepInput, type WorkflowProfileOption, type WorkflowStepRole } from "@/lib/student-workflow";
 
 function SaveWorkflowButton({ locked }: { locked: boolean }) {
-  const { pending } = useFormStatus();
-  const disabled = locked || pending;
 
   return (
-    <button
+    <PendingButton pendingLabel="Saving workflow…"
       type="submit"
-      disabled={disabled}
+      disabled={locked}
       className="rounded bg-ise-maroon px-3 py-2 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:bg-slate-300 disabled:text-slate-600"
     >
-      {pending ? "Saving..." : "Save Workflow"}
-    </button>
+      Save Workflow
+    </PendingButton>
   );
 }
 

@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/ui/navigation-link";
 import { ArrowLeft, ArrowRight, Filter, Search } from "lucide-react";
 import { intakeHref, intakeStatuses, intakeTabs, intakeTabLabels, type IntakeFilters, type IntakeTab } from "@/lib/intake";
 import { intakePageSize, type IntakeListItem } from "@/lib/data";

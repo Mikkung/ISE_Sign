@@ -1,11 +1,12 @@
-import Link from "next/link";
+import { FeedbackNotice } from "@/components/ui/feedback-notice";
+import Link from "@/components/ui/navigation-link";
 import { listApprovalAssignments } from "@/lib/data";
 import { requirePageRole } from "@/lib/page-auth";
 import { formatBangkokDateTime, signatureRequirementLabel, waitingDurationLabel, workflowRoleLabel } from "@/lib/workflow-display";
 
-export default async function ApprovalsPage() {
+export default async function ApprovalsPage({ searchParams }: { searchParams: Promise<{ message?: string }> }) {
   await requirePageRole(["approver", "staff", "admin"]);
-  const assignments = await listApprovalAssignments();
+  const [assignments, { message }] = await Promise.all([listApprovalAssignments(), searchParams]);
   const actionRequired = assignments.filter((assignment) => assignment.actionable);
   const upcoming = assignments.filter((assignment) => !assignment.actionable);
 
@@ -15,6 +16,7 @@ export default async function ApprovalsPage() {
         <h2 className="text-2xl font-semibold text-slate-950">My Approvals</h2>
         <p className="mt-1 text-sm text-slate-500">Open attachments, comment, request revision, or approve and certify.</p>
       </div>
+      {message && <FeedbackNotice tone="success">{message}</FeedbackNotice>}
       <section className="space-y-3">
         <h3 className="text-sm font-semibold uppercase text-slate-500">Action Required</h3>
         <div className="grid gap-3">

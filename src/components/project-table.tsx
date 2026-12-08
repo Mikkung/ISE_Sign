@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/ui/navigation-link";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { activeWorkflowStep, signatureRequirementLabel, waitingForSummary } from "@/lib/workflow-display";
 import type { Project } from "@/lib/types";

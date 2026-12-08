@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/ui/navigation-link";
 import { CreateProjectForm } from "./create-project-form";
 import { listProjectAdvisors } from "@/lib/data";
 import { getAuthenticatedRequesterIdentity } from "@/lib/student-directory";
@@ -8,9 +8,9 @@ export default async function NewProjectPage({
 }: {
   searchParams: Promise<{ error?: string }>;
 }) {
-  const requester = await getAuthenticatedRequesterIdentity();
-  const advisors = await listProjectAdvisors();
-  const { error } = await searchParams;
+  const [requester, advisors, { error }] = await Promise.all([
+    getAuthenticatedRequesterIdentity(), listProjectAdvisors(), searchParams
+  ]);
 
   return (
     <div className="mx-auto max-w-3xl space-y-5">

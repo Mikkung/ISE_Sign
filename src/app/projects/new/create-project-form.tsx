@@ -1,6 +1,6 @@
 "use client";
 
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useRef, useState } from "react";
 import {
   cleanupPreparedProjectUploadAction,
   finalizeProjectUploadAction,
@@ -13,6 +13,9 @@ import {
   projectAttachmentFieldName,
   projectTypeCategories
 } from "@/lib/project-request-validation";
+import Link from "@/components/ui/navigation-link";
+import { FeedbackNotice } from "@/components/ui/feedback-notice";
+import { PendingContent, SlowOperationNotice } from "@/components/ui/pending-button";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import type { AuthenticatedRequesterIdentity } from "@/lib/student-directory";
 import type { ProjectAdvisor } from "@/lib/types";
@@ -37,13 +40,15 @@ function SubmitButton({
       name="intent"
       value={value}
       disabled={disabled || loading}
+      aria-busy={loading}
+      aria-label={loading ? pendingLabel : undefined}
       className={
         value === "submit"
           ? "rounded bg-ise-maroon px-4 py-2 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:bg-slate-300"
           : "rounded border border-slate-300 px-4 py-2 text-sm font-semibold disabled:cursor-not-allowed disabled:text-slate-400"
       }
     >
-      {loading ? pendingLabel : children}
+      <PendingContent pending={loading} label={pendingLabel}>{children}</PendingContent>
     </button>
   );
 }
@@ -66,6 +71,9 @@ export function CreateProjectForm({
   const [files, setFiles] = useState<File[]>([]);
   const [submittingIntent, setSubmittingIntent] = useState<"draft" | "submit" | null>(null);
   const [clientError, setClientError] = useState("");
+  const [progress, setProgress] = useState("");
+  const [uncertain, setUncertain] = useState(false);
+  const submissionLock = useRef(false);
   const dateError = startDate && endDate && startDate > endDate ? "Start Date must not be later than End Date." : "";
   const fileError = files.find((file) => file.size > maxAttachmentBytes)
     ? "Each attachment must be 50 MB or smaller."
@@ -97,6 +105,7 @@ export function CreateProjectForm({
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (submissionLock.current || uncertain) return;
     const submitter = (event.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null;
     const intent: "draft" | "submit" = submitter?.value === "submit" ? "submit" : "draft";
 
@@ -117,7 +126,9 @@ export function CreateProjectForm({
       return;
     }
 
+    submissionLock.current = true;
     setSubmittingIntent(intent);
+    setProgress("Preparing secure upload…");
 
     const formData = new FormData(event.currentTarget);
     const payload = {
@@ -142,6 +153,16 @@ export function CreateProjectForm({
     let preparedProjectId = "";
     let preparedStoragePaths: string[] = [];
     let uploadAuthorization = "";
+    let finalizing = false;
+    let navigating = false;
+
+    async function cleanupPreparedFiles() {
+      if (!preparedProjectId || preparedStoragePaths.length === 0) return;
+      // A failed cleanup request must not overwrite the original upload feedback.
+      await cleanupPreparedProjectUploadAction({
+        projectId: preparedProjectId, uploadAuthorization, storagePaths: preparedStoragePaths
+      }).catch(() => undefined);
+    }
 
     try {
       const prepared = await prepareProjectUploadAction(payload);
@@ -166,6 +187,7 @@ export function CreateProjectForm({
             throw new Error("The selected file list changed before upload.");
           }
 
+          setProgress(`Uploading ${file.name}…`);
           const { error: uploadError } = await supabase.storage
             .from("project-documents")
             .uploadToSignedUrl(upload.storagePath, upload.token, file, {
@@ -179,6 +201,8 @@ export function CreateProjectForm({
         }
       }
 
+      finalizing = true;
+      setProgress(prepared.files.length > 0 ? "Verifying files and finalizing project…" : "Finalizing project…");
       const finalized = await finalizeProjectUploadAction({
         ...payload,
         projectId: prepared.projectId,
@@ -195,30 +219,26 @@ export function CreateProjectForm({
 
       if (!finalized.ok) {
         setClientError(finalized.message);
-        if (preparedStoragePaths.length > 0) {
-          await cleanupPreparedProjectUploadAction({
-            projectId: preparedProjectId,
-            uploadAuthorization,
-            storagePaths: preparedStoragePaths
-          });
-        }
+        await cleanupPreparedFiles();
         return;
       }
 
+      setProgress(intent === "draft" ? "Draft saved. Opening project…" : "Project submitted. Opening project…");
       window.location.assign(finalized.redirectTo);
-    } catch (uploadError) {
-      const message = uploadError instanceof Error ? uploadError.message : "Project upload failed.";
-      setClientError(message);
-
-      if (preparedProjectId && preparedStoragePaths.length > 0) {
-        await cleanupPreparedProjectUploadAction({
-          projectId: preparedProjectId,
-          uploadAuthorization,
-          storagePaths: preparedStoragePaths
-        });
+      navigating = true;
+    } catch {
+      if (finalizing) {
+        setUncertain(true);
+      } else {
+        setClientError("The attachment upload could not be completed. Check your connection and selected files.");
+        await cleanupPreparedFiles();
       }
     } finally {
-      setSubmittingIntent(null);
+      if (!navigating) {
+        submissionLock.current = false;
+        setSubmittingIntent(null);
+        setProgress("");
+      }
     }
   }
 
@@ -383,7 +403,7 @@ export function CreateProjectForm({
                   : "";
 
               return (
-                <li key={`${file.name}-${file.size}`}>
+                <li className="break-words" key={`${file.name}-${file.size}`}>
                   <span>{file.name} ({Math.ceil(file.size / 1024)} KB)</span>
                   {validationMessage ? <span className="ml-2 text-red-700">{validationMessage}</span> : null}
                 </li>
@@ -392,20 +412,25 @@ export function CreateProjectForm({
           </ul>
         ) : null}
         {fileError ? <p id="attachment-error" className="text-sm text-red-700">{fileError}</p> : null}
-        <div className="flex justify-end gap-2">
+        {uncertain && <FeedbackNotice tone="warning">
+          We could not confirm whether the project was saved. Check <Link href="/projects" className="underline">Projects</Link> before trying again.
+        </FeedbackNotice>}
+        {progress && <p role="status" className="break-words text-sm text-slate-700">{progress}</p>}
+        {isSubmitting && <SlowOperationNotice state="project list" />}
+        <div className="flex flex-wrap justify-end gap-2">
           <SubmitButton
             value="draft"
-            pendingLabel="Saving..."
+            pendingLabel="Saving draft…"
             loading={submittingIntent === "draft"}
-            disabled={submitDisabled || isSubmitting}
+            disabled={submitDisabled || isSubmitting || uncertain}
           >
             Save Draft
           </SubmitButton>
           <SubmitButton
             value="submit"
-            pendingLabel="Submitting..."
+            pendingLabel="Submitting project…"
             loading={submittingIntent === "submit"}
-            disabled={submitDisabled || isSubmitting}
+            disabled={submitDisabled || isSubmitting || uncertain}
           >
             Submit Project
           </SubmitButton>

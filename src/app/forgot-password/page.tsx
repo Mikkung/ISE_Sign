@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/ui/navigation-link";
 import { requestPasswordResetAction } from "@/app/actions/auth";
 import { ResetSubmitButton } from "./reset-submit-button";
 
@@ -30,7 +30,7 @@ export default async function ForgotPasswordPage({
             {Object.hasOwn(resetErrors, resetError) ? resetErrors[resetError] : resetErrors.unavailable}
           </p>
         ) : resetSent === "1" ? (
-          <p className="mt-4 rounded border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-700">
+          <p role="status" className="mt-4 rounded border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-700">
             If an eligible account exists for this email, check your inbox and junk folder for a password reset link. Open the latest link in this browser.
           </p>
         ) : null}

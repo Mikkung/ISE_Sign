@@ -1,4 +1,5 @@
-import Link from "next/link";
+import { FeedbackNotice } from "@/components/ui/feedback-notice";
+import Link from "@/components/ui/navigation-link";
 import { ArrowLeft, ArrowRight } from "lucide-react";
 import { notFound, redirect } from "next/navigation";
 import { z } from "zod";
@@ -33,8 +34,8 @@ export default async function IntakeCasePage({ params, searchParams }: {
       <div className="min-w-0"><p className="text-sm text-slate-500">{project.code}</p><h2 className="break-words text-2xl font-semibold text-slate-950">{project.title}</h2></div>
       <StatusBadge status={project.status} />
     </div>
-    {error && <p role="alert" className="rounded border border-red-200 bg-red-50 p-3 text-sm text-red-800">{error}</p>}
-    {message && <p role="status" className="rounded border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">{message}</p>}
+    {error && <FeedbackNotice tone="error">{error}</FeedbackNotice>}
+    {message && <FeedbackNotice tone="success">{message}</FeedbackNotice>}
     <dl className="grid gap-x-6 gap-y-3 border-y border-slate-200 py-4 text-sm sm:grid-cols-2 lg:grid-cols-3">
       {[
         ["Requester", project.verifiedRequester?.name ?? project.student.displayName], ["Requester email", project.verifiedRequester?.email ?? project.student.email],

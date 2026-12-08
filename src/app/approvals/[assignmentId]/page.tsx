@@ -1,5 +1,7 @@
+import { FeedbackNotice } from "@/components/ui/feedback-notice";
+import { PendingButton } from "@/components/ui/pending-button";
 import { notFound } from "next/navigation";
-import Link from "next/link";
+import Link from "@/components/ui/navigation-link";
 import { approvalDecisionAction, markAssignmentOpenedAction } from "@/app/actions/projects";
 import { PdfSignatureEditor } from "@/components/signing/pdf-signature-editor";
 import { certificationStatement } from "@/lib/constants";
@@ -81,7 +83,7 @@ export default async function ApprovalDetailPage({
         <p className="mt-1 text-sm text-slate-500">{match.step.name}</p>
       </div>
       {error ? (
-        <p className="rounded border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</p>
+        <FeedbackNotice tone="error">{error}</FeedbackNotice>
       ) : null}
       <section className="rounded border border-slate-200 bg-white p-5">
         <h3 className="font-semibold text-slate-950">Electronic Approval Certification</h3>
@@ -154,8 +156,8 @@ export default async function ApprovalDetailPage({
           <form action={approvalDecisionAction.bind(null, match.assignment.id)} className="mt-4 space-y-4">
             <textarea name="comment" placeholder="Comment" rows={4} className="w-full rounded border border-slate-300 px-3 py-2" />
             <div className="flex flex-wrap gap-2">
-              <button type="submit" name="decision" value="revision_requested" className="rounded border border-slate-300 px-3 py-2 text-sm font-semibold">Request Revision</button>
-              <button type="submit" name="decision" value="rejected" className="rounded border border-red-300 px-3 py-2 text-sm font-semibold text-red-700">Reject</button>
+              <PendingButton pendingLabel="Requesting revision…" type="submit" name="decision" value="revision_requested" className="rounded border border-slate-300 px-3 py-2 text-sm font-semibold">Request Revision</PendingButton>
+              <PendingButton pendingLabel="Rejecting project…" type="submit" name="decision" value="rejected" className="rounded border border-red-300 px-3 py-2 text-sm font-semibold text-red-700">Reject</PendingButton>
             </div>
           </form>
         </section>
