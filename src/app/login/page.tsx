@@ -66,9 +66,9 @@ export default async function LoginPage({
                 {studentError}
               </p>
             ) : null}
-            {codeSent ? (
+            {codeSent && !studentError ? (
               <p className="mt-4 rounded border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-700">
-                If this email can sign in, a six-digit code has been sent.
+                If this email can sign in, check your inbox and junk folder for a six-digit code.
               </p>
             ) : null}
             <form action={sendStudentLoginCodeAction} className="mt-5 space-y-4">
@@ -111,8 +111,8 @@ export default async function LoginPage({
 
           <section className="rounded border border-slate-200 p-5">
             <h2 className="text-lg font-semibold text-slate-950">Staff, Approver, and Admin Sign In</h2>
-            {passwordUpdated ? (
-              <p className="mt-4 rounded border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-700">
+            {passwordUpdated === "1" ? (
+              <p role="status" className="mt-4 rounded border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-700">
                 Password updated successfully. Sign in with your new password.
               </p>
             ) : null}

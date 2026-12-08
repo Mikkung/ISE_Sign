@@ -145,7 +145,7 @@ export async function updatePasswordAction(formData: FormData) {
   const supabase = await createSupabaseServerClient();
 
   if (!supabase) {
-    redirect(updatePasswordUrl({ error: "This password reset link is invalid or has expired." }));
+    redirect("/update-password");
   }
 
   const {
@@ -154,7 +154,7 @@ export async function updatePasswordAction(formData: FormData) {
   } = await supabase.auth.getUser();
 
   if (userError || !user) {
-    redirect(updatePasswordUrl({ error: "This password reset link is invalid or has expired." }));
+    redirect("/update-password");
   }
 
   const { error } = await supabase.auth.updateUser({ password });
@@ -165,8 +165,7 @@ export async function updatePasswordAction(formData: FormData) {
     }
     console.error("Password update failed", {
       status: error.status,
-      code: error.code,
-      message: error.message
+      code: error.code
     });
     redirect(updatePasswordUrl({ error: "Password could not be updated. Request a new reset link and try again." }));
   }
@@ -216,8 +215,7 @@ export async function sendStudentLoginCodeAction(formData: FormData) {
 
     console.error("Student OTP send failed", {
       status: error.status,
-      code: error.code,
-      message: error.message
+      code: error.code
     });
     redirect(studentLoginUrl({ studentEmail: emailResult.email, studentError: studentLoginGenericError, ...(next ? { next } : {}) }));
   }

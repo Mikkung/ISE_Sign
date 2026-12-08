@@ -4,34 +4,49 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { isConfirmedStudentUser, redirectPathForRole } from "@/lib/student-registration";
 import type { UserRole } from "@/lib/types";
 
+function redirectTo(path: string) {
+  // Keep the browser on the origin that received the PKCE session cookie.
+  return new NextResponse(null, { status: 307, headers: { Location: path } });
+}
+
 export async function GET(request: Request) {
   const url = new URL(request.url);
   const code = url.searchParams.get("code");
   const next = safeInternalPath(url.searchParams.get("next")) || "/dashboard";
+  const recovery = next === "/update-password";
+  const failure = "/login?error=This%20sign-in%20link%20could%20not%20be%20verified.";
+  const resetFailure = (reason: string) => redirectTo(`/forgot-password?resetError=${reason}`);
   const supabase = await createSupabaseServerClient();
 
-  if (!supabase || !code) {
-    return NextResponse.redirect(new URL("/login?error=Recovery%20link%20is%20invalid%20or%20expired", url.origin));
-  }
+  if (!supabase) return recovery ? resetFailure("unavailable") : redirectTo(failure);
+  if (!code) return recovery ? resetFailure("link_unusable") : redirectTo(failure);
 
   const { data, error } = await supabase.auth.exchangeCodeForSession(code);
 
   if (error) {
-    return NextResponse.redirect(new URL("/login?error=Recovery%20link%20is%20invalid%20or%20expired", url.origin));
-  }
-
-  const {
-    data: { user }
-  } = await supabase.auth.getUser();
-
-  if (!user) {
-    return NextResponse.redirect(new URL("/login", url.origin));
+    if (!recovery) return redirectTo(failure);
+    if (error.name === "AuthPKCECodeVerifierMissingError" || error.code === "bad_code_verifier") {
+      return resetFailure("browser_session");
+    }
+    if (error.code === "flow_state_expired") return resetFailure("link_expired");
+    if (error.code === "otp_expired" || error.code === "flow_state_not_found" || error.code === "invalid_grant") {
+      return resetFailure("link_unusable");
+    }
+    return resetFailure("link_unverified");
   }
 
   // Auth JS retains the recovery intent in the PKCE verifier even if `next` is lost.
-  const isRecovery = data && "redirectType" in data && data.redirectType === "recovery";
-  if (isRecovery || next === "/update-password") {
-    return NextResponse.redirect(new URL("/update-password", url.origin));
+  const isRecovery = recovery || (data && "redirectType" in data && data.redirectType === "recovery");
+  const {
+    data: { user }, error: userError
+  } = await supabase.auth.getUser();
+
+  if (userError || !user) {
+    return isRecovery ? resetFailure("browser_session") : redirectTo("/login");
+  }
+
+  if (isRecovery) {
+    return redirectTo("/update-password");
   }
 
   const { data: profile } = await supabase
@@ -43,7 +58,7 @@ export async function GET(request: Request) {
 
   if (!profile || !role || profile.is_active === false) {
     await supabase.auth.signOut();
-    return NextResponse.redirect(new URL("/unauthorized", url.origin));
+    return redirectTo("/unauthorized");
   }
 
   if (
@@ -55,15 +70,10 @@ export async function GET(request: Request) {
     })
   ) {
     await supabase.auth.signOut();
-    return NextResponse.redirect(
-      new URL(
-        `/login?studentEmail=${encodeURIComponent(user.email ?? "")}&studentError=${encodeURIComponent(
-          "Requesters sign in with an email verification code."
-        )}`,
-        url.origin
-      )
-    );
+    return redirectTo(`/login?studentEmail=${encodeURIComponent(user.email ?? "")}&studentError=${encodeURIComponent(
+      "Requesters sign in with an email verification code."
+    )}`);
   }
 
-  return NextResponse.redirect(new URL(next || redirectPathForRole(role), url.origin));
+  return redirectTo(next || redirectPathForRole(role));
 }

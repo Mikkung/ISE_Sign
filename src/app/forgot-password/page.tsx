@@ -5,6 +5,10 @@ import { ResetSubmitButton } from "./reset-submit-button";
 const resetErrors: Record<string, string> = {
   invalid_email: "Enter a valid email address.",
   rate_limited: "Too many password reset requests. Please wait a few minutes before trying again.",
+  link_unusable: "This password reset link may have already been used or has expired. If you changed your password, sign in with the new one.",
+  link_expired: "This password reset link has expired. Request a new link below.",
+  link_unverified: "This password reset link could not be verified. Request a new link below.",
+  browser_session: "The browser could not verify this reset request. Use the latest link in the browser where you requested it, or request a new link below.",
   unavailable: "We could not send the password reset request. Please try again later or contact the system administrator."
 };
 
@@ -27,7 +31,7 @@ export default async function ForgotPasswordPage({
           </p>
         ) : resetSent === "1" ? (
           <p className="mt-4 rounded border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-700">
-            If an eligible account exists for this email, check your inbox and junk folder for a password reset link.
+            If an eligible account exists for this email, check your inbox and junk folder for a password reset link. Open the latest link in this browser.
           </p>
         ) : null}
         <form action={requestPasswordResetAction} className="mt-5 space-y-4">

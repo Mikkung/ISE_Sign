@@ -21,7 +21,8 @@ vi.mock("@/lib/supabase/server", () => ({
 import { GET } from "../app/auth/callback/route";
 
 const callback = (query = "code=test-code") => GET(new Request(`http://localhost:3001/auth/callback?${query}`));
-const destination = (response: Response) => new URL(response.headers.get("location")!).pathname;
+const location = (response: Response) => response.headers.get("location")!;
+const destination = (response: Response) => new URL(location(response), "http://localhost:3001").pathname;
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -52,24 +53,35 @@ describe("authentication callback destinations", () => {
 
   it("does not use an external next destination", async () => {
     const response = await callback("code=test-code&next=https://external.example");
-    expect(new URL(response.headers.get("location")!).origin).toBe("http://localhost:3001");
+    expect(location(response)).toBe("/dashboard");
     expect(destination(response)).toBe("/dashboard");
   });
 
-  it("rejects an expired or already-consumed recovery code", async () => {
-    state.exchange.mockResolvedValue({ data: { redirectType: null }, error: { code: "invalid_grant" } });
-    expect(destination(await callback("code=expired&next=/update-password"))).toBe("/login");
+  it.each([
+    [{ code: "invalid_grant" }, "link_unusable"],
+    [{ code: "otp_expired" }, "link_unusable"],
+    [{ code: "flow_state_expired" }, "link_expired"],
+    [{ name: "AuthPKCECodeVerifierMissingError" }, "browser_session"],
+    [{ code: "bad_code_verifier" }, "browser_session"],
+    [{ code: "unexpected_failure" }, "link_unverified"]
+  ])("reports the recovery failure without relying on an existing session: %o", async (error, reason) => {
+    state.exchange.mockResolvedValue({ data: { redirectType: null }, error });
+    expect(location(await callback("code=test-code&next=/update-password"))).toBe(`/forgot-password?resetError=${reason}`);
     expect(state.getUser).not.toHaveBeenCalled();
+  });
+
+  it("uses a relative recovery redirect to preserve the browser's cookie origin", async () => {
+    expect(location(await callback("code=test-code&next=/update-password"))).toBe("/update-password");
   });
 
   it("does not show the form without a verified user", async () => {
     state.exchange.mockResolvedValue({ data: { redirectType: "recovery" }, error: null });
     state.getUser.mockResolvedValue({ data: { user: null } });
-    expect(destination(await callback())).toBe("/login");
+    expect(location(await callback())).toBe("/forgot-password?resetError=browser_session");
   });
 
   it("rejects a missing code or missing Supabase connection", async () => {
-    expect(destination(await callback("next=/update-password"))).toBe("/login");
+    expect(location(await callback("next=/update-password"))).toBe("/forgot-password?resetError=link_unusable");
     expect(state.exchange).not.toHaveBeenCalled();
     state.configured = false;
     expect(destination(await callback())).toBe("/login");

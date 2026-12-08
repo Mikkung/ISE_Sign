@@ -1,3 +1,4 @@
+import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocked = vi.hoisted(() => ({
@@ -21,6 +22,8 @@ vi.mock("@/lib/student-directory", () => ({ findActiveStudentByEmail: vi.fn() })
 vi.mock("next/headers", () => ({ headers: async () => new Headers({ origin: mocked.origin }) }));
 vi.mock("next/navigation", () => ({ redirect: (url: string) => { throw new Error(`Redirect:${url}`); } }));
 
+import ForgotPasswordPage from "../app/forgot-password/page";
+import LoginPage from "../app/login/page";
 import { requestPasswordResetAction, updatePasswordAction } from "../app/actions/auth";
 
 function form(email = "Staff@Example.invalid") {
@@ -83,10 +86,16 @@ describe("password recovery updates", () => {
     { data: { user: { id: "test-user" } }, error: { code: "session_expired" } }
   ])("does not update a password without a verified user", async (result) => {
     mocked.getUser.mockResolvedValue(result);
-    await expect(updatePasswordAction(passwordForm())).rejects.toThrow(errorRedirect(
-      "This password reset link is invalid or has expired."
-    ));
+    await expect(updatePasswordAction(passwordForm())).rejects.toThrow(/^Redirect:\/update-password$/);
     expect(mocked.updateUser).not.toHaveBeenCalled();
+  });
+
+  it("does not write again when a stale form is submitted after successful logout", async () => {
+    await expect(updatePasswordAction(passwordForm())).rejects.toThrow("Redirect:/login?passwordUpdated=1");
+    mocked.getUser.mockResolvedValue({ data: { user: null }, error: { code: "session_not_found" } });
+    await expect(updatePasswordAction(passwordForm())).rejects.toThrow(/^Redirect:\/update-password$/);
+    expect(mocked.updateUser).toHaveBeenCalledTimes(1);
+    expect(mocked.signOut).toHaveBeenCalledTimes(1);
   });
 
   it("rejects mismatched passwords before calling Supabase", async () => {
@@ -142,5 +151,27 @@ describe("password reset requests", () => {
     expect(mocked.reset).toHaveBeenCalledWith("staff@example.invalid", {
       redirectTo: "https://ise-sign.example/auth/callback?next=/update-password"
     });
+  });
+});
+
+describe("email request feedback", () => {
+  it("keeps recovery feedback conditional and prefers the request error", async () => {
+    const accepted = renderToStaticMarkup(await ForgotPasswordPage({ searchParams: Promise.resolve({ resetSent: "1" }) }));
+    expect(accepted).toContain("If an eligible account exists");
+    const limited = renderToStaticMarkup(await ForgotPasswordPage({
+      searchParams: Promise.resolve({ resetSent: "1", resetError: "rate_limited" })
+    }));
+    expect(limited).toContain("Too many password reset requests");
+    expect(limited).not.toContain("If an eligible account exists");
+  });
+
+  it("keeps OTP entry available during cooldown without claiming a new email", async () => {
+    mocked.configured = false;
+    const html = renderToStaticMarkup(await LoginPage({
+      searchParams: Promise.resolve({ codeSent: "1", studentError: "A code was recently requested." })
+    }));
+    expect(html).toContain("A code was recently requested.");
+    expect(html).toContain('name="token"');
+    expect(html).not.toContain("check your inbox and junk folder for a six-digit code");
   });
 });
