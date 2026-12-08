@@ -6,9 +6,10 @@ import { z } from "zod";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import {
-  resolveProjectStoragePaths,
+  allowedTestProjectIds,
   testDataToolsEnabled
 } from "@/lib/test-data-cleanup";
+import { cleanTestProjects, TestCleanupError } from "@/lib/test-data-storage";
 import { testDataCleanupConfirmation } from "@/lib/test-data-cleanup-shared";
 
 const projectTypeSchema = z.object({
@@ -104,7 +105,7 @@ export async function deleteSelectedTestProjectsAction(formData: FormData) {
     redirect("/unauthorized");
   }
 
-  const { supabase } = await requireAdmin();
+  const { user } = await requireAdmin();
   const confirmation = String(formData.get("confirmation") ?? "");
   const selectedProjectIds = [...new Set(formData.getAll("projectIds").map((value) => String(value)))];
   const projectIds = z.array(z.string().uuid()).max(100).safeParse(selectedProjectIds);
@@ -123,55 +124,25 @@ export async function deleteSelectedTestProjectsAction(formData: FormData) {
     redirect(adminTestDataUrl({ error: "Server-side cleanup access is not configured." }));
   }
 
-  let storagePaths: string[];
+  const allowed = allowedTestProjectIds();
+  if (projectIds.data.some(id => !allowed.has(id.toLowerCase()))) {
+    redirect(adminTestDataUrl({ error: "Every selected project must be explicitly approved for test cleanup." }));
+  }
 
+  let summary;
   try {
-    storagePaths = await resolveProjectStoragePaths(projectIds.data);
-  } catch (error) {
-    console.error("Test project cleanup storage preview failed", {
-      message: error instanceof Error ? error.message : "Unknown storage preview error"
+    summary = await cleanTestProjects(admin, user.id, projectIds.data);
+  } catch (failure) {
+    const error = failure instanceof TestCleanupError ? failure : new TestCleanupError("unexpected");
+    console.error("Test project cleanup failed", {
+      stage: error.stage, selectedProjects: projectIds.data.length, remainingObjects: error.remaining,
+      confirmedRemoved: error.removed, alreadyMissing: error.missing, storageFailures: error.storageFailures
     });
-    redirect(adminTestDataUrl({ error: "Project storage paths could not be resolved." }));
+    redirect(adminTestDataUrl({ error: error.userMessage }));
   }
-
-  if (storagePaths.length > 0) {
-    const { error: storageError } = await admin.storage.from("project-documents").remove(storagePaths);
-
-    if (storageError) {
-      console.error("Test project cleanup storage deletion failed", {
-        message: storageError.message,
-        objectCount: storagePaths.length
-      });
-      redirect(adminTestDataUrl({
-        error: `Storage cleanup failed before database deletion. ${storagePaths.length} object(s) were left in place for retry.`
-      }));
-    }
-  }
-
-  const { data, error } = await supabase.rpc("admin_delete_test_projects", {
-    p_project_ids: projectIds.data
-  });
-
-  if (error) {
-    console.error("Test project database cleanup failed", {
-      code: error.code,
-      message: error.message,
-      selectedProjectCount: projectIds.data.length,
-      storageObjectCount: storagePaths.length
-    });
-    redirect(adminTestDataUrl({
-      error: storagePaths.length > 0
-        ? "Storage objects were removed, but database cleanup failed. Retry database cleanup or restore files from backups if needed."
-        : "Database cleanup failed. No storage objects were removed."
-    }));
-  }
-
-  const result = data as { deletedCount?: number } | null;
-  const deletedCount = Number(result?.deletedCount ?? 0);
-
   revalidatePath("/admin/test-data");
   revalidatePath("/projects");
   revalidatePath("/dashboard");
   revalidatePath("/admin/reports");
-  redirect(adminTestDataUrl({ message: `${deletedCount} test project${deletedCount === 1 ? "" : "s"} deleted.` }));
+  redirect(adminTestDataUrl({ message: `${summary.deleted} test project(s) deleted. Storage objects verified removed: ${summary.removed}. Already absent: ${summary.missing}.` }));
 }

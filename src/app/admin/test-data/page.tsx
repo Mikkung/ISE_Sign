@@ -1,7 +1,7 @@
 import { notFound, redirect } from "next/navigation";
 import { deleteSelectedTestProjectsAction } from "@/app/actions/admin";
 import { TestDataCleanupClient } from "@/components/admin/test-data-cleanup-client";
-import { listTestDataProjects, testDataToolsEnabled } from "@/lib/test-data-cleanup";
+import { allowedTestProjectIds, listTestDataProjects, testDataToolsEnabled } from "@/lib/test-data-cleanup";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import type { ProjectStatus } from "@/lib/types";
 import { requirePageRole } from "@/lib/page-auth";
@@ -114,6 +114,7 @@ export default async function AdminTestDataPage({
         </div>
       </form>
 
+      {!allowedTestProjectIds().size && <p className="text-sm text-slate-600">Set TEST_DATA_PROJECT_IDS to the explicitly approved test project IDs to enable selection.</p>}
       <TestDataCleanupClient action={deleteSelectedTestProjectsAction} projects={projects} />
     </div>
   );

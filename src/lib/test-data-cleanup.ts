@@ -26,6 +26,8 @@ export async function listTestDataProjects(filters: TestDataCleanupFilters): Pro
     return [];
   }
 
+  const allowedProjects = [...allowedTestProjectIds()];
+  if (!allowedProjects.length) return [];
   const { data: projectRows, error: projectError } = await admin
     .from("projects")
     .select(`
@@ -40,6 +42,7 @@ export async function listTestDataProjects(filters: TestDataCleanupFilters): Pro
       submitted_at,
       student:profiles!projects_student_id_fkey(display_name, email)
     `)
+    .in("id", allowedProjects)
     .order("created_at", { ascending: false })
     .limit(300);
 
@@ -166,43 +169,6 @@ export async function listTestDataProjects(filters: TestDataCleanupFilters): Pro
     });
 }
 
-export async function resolveProjectStoragePaths(projectIds: string[]) {
-  const admin = createSupabaseAdminClient();
-
-  if (!admin) {
-    throw new Error("Server-side Supabase service access is not configured.");
-  }
-
-  const { data: documents, error: documentError } = await admin
-    .from("project_documents")
-    .select("id, project_id")
-    .in("project_id", projectIds);
-
-  if (documentError) {
-    throw new Error(documentError.message);
-  }
-
-  const documentRows = (documents ?? []) as Array<{ id: string; project_id: string }>;
-  const documentProjectById = new Map(documentRows.map((document) => [document.id, document.project_id]));
-  const documentIds = documentRows.map((document) => document.id);
-
-  if (documentIds.length === 0) {
-    return [];
-  }
-
-  const { data: versions, error: versionError } = await admin
-    .from("project_document_versions")
-    .select("document_id, storage_bucket, storage_path")
-    .in("document_id", documentIds);
-
-  if (versionError) {
-    throw new Error(versionError.message);
-  }
-
-  return [...new Set(((versions ?? []) as Array<{ document_id: string; storage_bucket: string; storage_path: string }>)
-    .filter((version) => {
-      const projectId = documentProjectById.get(version.document_id);
-      return projectId && version.storage_bucket === "project-documents" && version.storage_path.startsWith(`${projectId}/`);
-    })
-    .map((version) => version.storage_path))];
+export function allowedTestProjectIds() {
+  return new Set((process.env.TEST_DATA_PROJECT_IDS ?? "").split(/[\s,]+/).map(id => id.toLowerCase()).filter(id => /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(id)));
 }
