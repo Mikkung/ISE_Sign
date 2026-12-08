@@ -34,7 +34,10 @@ vi.mock("@/lib/password-recovery", () => ({
   hasRecoverySession: mocked.authorizedRecovery,
   clearRecoveryState: mocked.clearRecovery
 }));
-vi.mock("next/headers", () => ({ headers: async () => new Headers({ origin: mocked.origin }) }));
+vi.mock("next/headers", () => ({
+  headers: async () => new Headers({ origin: mocked.origin }),
+  cookies: async () => ({ delete: vi.fn() })
+}));
 vi.mock("next/navigation", () => ({ redirect: (url: string) => { throw new Error(`Redirect:${url}`); } }));
 
 import ForgotPasswordPage from "../app/forgot-password/page";
@@ -52,7 +55,7 @@ beforeEach(() => {
   mocked.configured = true;
   mocked.authorizedRecovery.mockResolvedValue(true);
   mocked.requestProof.mockResolvedValue({ email: "staff@example.invalid" });
-  mocked.grantRecovery.mockResolvedValue(true);
+  mocked.grantRecovery.mockResolvedValue("granted");
   mocked.verifyOtp.mockResolvedValue({ data: { session: { access_token: "synthetic-token" } }, error: null });
   mocked.origin = "http://127.0.0.1:3001";
   mocked.reset.mockResolvedValue({ data: {}, error: null });
@@ -188,7 +191,7 @@ describe("email request feedback", () => {
   it("keeps OTP entry available during cooldown without claiming a new email", async () => {
     mocked.configured = false;
     const html = renderToStaticMarkup(await LoginPage({
-      searchParams: Promise.resolve({ codeSent: "1", studentError: "A code was recently requested." })
+      searchParams: Promise.resolve({ codeSent: "1", studentEmail: "student@example.invalid", studentError: "A code was recently requested." })
     }));
     expect(html).toContain("A code was recently requested.");
     expect(html).toContain('name="token"');
@@ -221,6 +224,13 @@ describe("native recovery verification", () => {
     mocked.requestProof.mockResolvedValue(null);
     await expect(verifyRecoveryCodeAction(otp())).rejects.toThrow("resetError=code_expired");
     expect(mocked.verifyOtp).not.toHaveBeenCalled();
+  });
+
+  it("ends a verified student's recovery session and gives OTP sign-in guidance", async () => {
+    mocked.grantRecovery.mockResolvedValue("student");
+    await expect(verifyRecoveryCodeAction(otp())).rejects.toThrow("resetError=student_otp");
+    expect(mocked.signOut).toHaveBeenCalledExactlyOnceWith({ scope: "local" });
+    expect(mocked.clearRecovery).toHaveBeenCalledTimes(1);
   });
 
   it("does not grant recovery after Supabase rejects the code", async () => {

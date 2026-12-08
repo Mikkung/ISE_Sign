@@ -27,7 +27,7 @@ export default function HomePage() {
         </div>
         <div className="border-t border-slate-200 pt-5">
           <p className="text-sm font-semibold text-slate-900">Staff / Approver</p>
-          <Link href="/login" className="mt-3 inline-flex text-sm font-semibold text-ise-maroon hover:underline">
+          <Link href="/login?tab=staff" className="mt-3 inline-flex text-sm font-semibold text-ise-maroon hover:underline">
             Staff Sign In
           </Link>
         </div>

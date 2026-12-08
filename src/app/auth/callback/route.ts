@@ -43,7 +43,7 @@ export async function GET(request: Request) {
   const isRecovery = data && "redirectType" in data && data.redirectType === "recovery";
   if (recovery || isRecovery) {
     if (!isRecovery || !requestProof || !data.session ||
-        !await grantRecoverySession(supabase, data.session.access_token, requestProof.email)) {
+        await grantRecoverySession(supabase, data.session.access_token, requestProof.email) !== "granted") {
       await supabase.auth.signOut({ scope: "local" });
       return resetFailure("browser_session");
     }

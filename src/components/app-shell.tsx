@@ -12,6 +12,8 @@ import {
   Users
 } from "lucide-react";
 import Link from "@/components/ui/navigation-link";
+import { cookies } from "next/headers";
+import { allowsAuthMethod, studentSessionCookie } from "@/lib/auth-method";
 import type { ReactNode } from "react";
 import { logoutAction } from "@/app/actions/auth";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
@@ -40,20 +42,22 @@ const navItems: Array<{
 
 export async function AppShell({ children }: { children: ReactNode }) {
   const supabase = await createSupabaseServerClient();
-  const {
-    data: { user }
-  } = supabase ? await supabase.auth.getUser() : { data: { user: null } };
+  if (!supabase) return <>{children}</>;
+  const { data: { session } } = await supabase.auth.getSession();
+  if (!session) return <>{children}</>;
 
-  if (!user || !supabase) {
-    return <>{children}</>;
-  }
+  const { data: { user }, error } = await supabase.auth.getUser(session.access_token);
+  if (!user || error) return <>{children}</>;
 
   const { data: profile } = await supabase
     .from("profiles")
     .select("display_name, email, role, is_active")
     .eq("id", user.id)
     .maybeSingle();
-  const role = (profile?.role as UserRole | undefined) ?? "student";
+  if (!profile || profile.is_active === false) return <>{children}</>;
+  const role = profile.role as UserRole;
+  const proof = role === "student" ? (await cookies()).get(studentSessionCookie)?.value : undefined;
+  if (!allowsAuthMethod(role, session.access_token, user.id, proof)) return <>{children}</>;
   const visibleItems = navItems.filter((item) =>
     item.roles.includes(role) && (!item.requiresTestDataTools || process.env.ENABLE_TEST_DATA_TOOLS === "true") &&
     (!item.requiresIntakeOfficer || isIntakeOfficer(role, profile?.is_active))

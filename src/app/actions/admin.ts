@@ -26,7 +26,7 @@ const reminderRuleSchema = z.object({
 });
 
 async function requireAdmin() {
-  const supabase = await createSupabaseServerClient();
+  const supabase = await createSupabaseServerClient({ requireAuthMethod: true });
 
   if (!supabase) {
     throw new Error("Supabase environment variables are required.");

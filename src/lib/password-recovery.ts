@@ -1,6 +1,7 @@
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { cookies } from "next/headers";
 import type { SupabaseClient, User } from "@supabase/supabase-js";
+import { authProofCookieOptions, isPasswordRole } from "./auth-method";
 
 const requestCookie = "ise-recovery-request";
 const sessionCookie = "ise-recovery-session";
@@ -45,11 +46,7 @@ async function write(name: string, value: object, maxAge: number) {
   const body = Buffer.from(JSON.stringify({ ...value, expires: Date.now() + maxAge * 1000 })).toString("base64url");
   const tag = signature(name, body);
   if (!tag) return false;
-  const site = process.env.NEXT_PUBLIC_SITE_URL || process.env.APP_BASE_URL || "http://localhost:3000";
-  const loopback = /^http:\/\/(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?(?:\/|$)/i.test(site);
-  (await cookies()).set(name, `${body}.${tag.toString("base64url")}`, {
-    httpOnly: true, secure: !loopback || Boolean(process.env.VERCEL), sameSite: "lax", path: "/", maxAge
-  });
+  (await cookies()).set(name, `${body}.${tag.toString("base64url")}`, authProofCookieOptions(maxAge));
   return true;
 }
 
@@ -95,17 +92,20 @@ async function verifiedAccount(supabase: SupabaseClient, accessToken: string): P
   }
 }
 
-async function eligible(supabase: SupabaseClient, userId: string) {
+async function activeRole(supabase: SupabaseClient, userId: string) {
   const { data: profile, error } = await supabase.from("profiles").select("role, is_active").eq("id", userId).maybeSingle();
-  return !error && profile && profile.is_active !== false && ["staff", "approver", "admin"].includes(profile.role);
+  return !error && profile?.is_active !== false ? profile?.role : null;
 }
 
 export async function grantRecoverySession(supabase: SupabaseClient, accessToken: string, email: string) {
   const account = await verifiedAccount(supabase, accessToken);
-  if (!account || account.user.email?.toLowerCase() !== email || !await eligible(supabase, account.user.id)) return false;
-  if (!await write(sessionCookie, { userId: account.user.id, sessionId: account.sessionId }, recoverySessionSeconds)) return false;
+  if (!account || account.user.email?.toLowerCase() !== email) return "denied";
+  const role = await activeRole(supabase, account.user.id);
+  if (role === "student") return "student";
+  if (!isPasswordRole(role)) return "denied";
+  if (!await write(sessionCookie, { userId: account.user.id, sessionId: account.sessionId }, recoverySessionSeconds)) return "denied";
   (await cookies()).delete(requestCookie);
-  return true;
+  return "granted";
 }
 
 export async function hasRecoverySession(supabase: SupabaseClient) {
@@ -115,5 +115,5 @@ export async function hasRecoverySession(supabase: SupabaseClient) {
   if (error || !session) return false;
   const account = await verifiedAccount(supabase, session.access_token);
   return Boolean(account && account.user.id === grant.userId && account.sessionId === grant.sessionId &&
-    await eligible(supabase, account.user.id));
+    isPasswordRole(await activeRole(supabase, account.user.id)));
 }

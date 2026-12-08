@@ -33,11 +33,16 @@ vi.mock("@/components/dashboard/approver-response-table", () => ({ ApproverRespo
 vi.mock("@/app/actions/auth", () => ({ logoutAction: async () => {} }));
 vi.mock("@/lib/supabase/server", () => ({
   createSupabaseServerClient: async () => ({
-    auth: { getUser: async () => ({ data: { user: { id: "student" } } }) },
+    auth: {
+      getSession: async () => ({ data: { session: { access_token: `test.${Buffer.from(JSON.stringify({
+        sub: "test-user", session_id: "test-session", amr: [{ method: "password" }]
+      })).toString("base64url")}.test` } } }),
+      getUser: async () => ({ data: { user: { id: "test-user" } } })
+    },
     from: () => ({
       select: () => ({
         eq: () => ({
-          maybeSingle: async () => ({ data: { role: "student", is_active: true } })
+          maybeSingle: async () => ({ data: { role: "staff", is_active: true } })
         })
       })
     })

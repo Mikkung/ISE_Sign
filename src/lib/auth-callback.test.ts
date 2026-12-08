@@ -35,7 +35,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   state.configured = true;
   state.proof.mockResolvedValue({ email: "admin@example.invalid" });
-  state.grant.mockResolvedValue(true);
+  state.grant.mockResolvedValue("granted");
   state.exchange.mockResolvedValue({ data: { redirectType: null }, error: null });
   state.getUser.mockResolvedValue({ data: { user: { id: "test-user", email: "admin@example.invalid" } } });
   state.profile.mockResolvedValue({ data: { role: "admin", is_active: true } });
@@ -93,7 +93,7 @@ describe("authentication callback destinations", () => {
 
   it("does not show the form without a verified user", async () => {
     state.exchange.mockResolvedValue({ data: { redirectType: "recovery", session: { access_token: "synthetic-token" } }, error: null });
-    state.grant.mockResolvedValue(false);
+    state.grant.mockResolvedValue("denied");
     expect(location(await callback())).toBe("/forgot-password?resetError=browser_session");
   });
 

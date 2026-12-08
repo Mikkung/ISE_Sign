@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createServerClient, type CookieOptions } from "@supabase/ssr";
+import { allowsAuthMethod, studentSessionCookie } from "@/lib/auth-method";
 import { isPublicPath, requiredRouteRoles } from "@/lib/route-access";
 import { isConfirmedStudentUser } from "@/lib/student-registration";
 import type { UserRole } from "@/lib/types";
@@ -45,26 +46,33 @@ export async function proxy(request: NextRequest) {
       }
     }
   });
-  const { data: { user }, error } = await supabase.auth.getUser();
+  if (isPublicPath(pathname) && pathname !== "/login") return response;
+  const { data: { session } } = await supabase.auth.getSession();
+  const { data: { user }, error } = await supabase.auth.getUser(session?.access_token);
   if (error || !user) {
     if (isPublicPath(pathname)) return response;
     return pathname.startsWith("/api/")
       ? withSessionCookies(NextResponse.json({ error: "Authentication is required." }, { status: 401 }))
       : redirectTo("/login", true);
   }
-  if (isPublicPath(pathname) && pathname !== "/login") return response;
-
   const { data: profile, error: profileError } = await supabase.from("profiles")
     .select("role, is_active").eq("id", user.id).maybeSingle();
   const role = profile?.role as UserRole | undefined;
   if (profileError || !profile || !role || profile.is_active === false || !["student", "staff", "approver", "admin"].includes(role)) {
     return redirectTo("/unauthorized");
   }
-  if (role === "student" && !isConfirmedStudentUser({
+  const allowedMethod = session && allowsAuthMethod(role, session.access_token, user.id, request.cookies.get(studentSessionCookie)?.value);
+  const unconfirmedStudent = role === "student" && !isConfirmedStudentUser({
     email: user.email, emailConfirmedAt: user.email_confirmed_at, profile: { role, isActive: profile.is_active }
-  })) {
-    await supabase.auth.signOut();
-    return pathname === "/login" ? response : redirectTo("/login", true);
+  });
+  if (!allowedMethod || unconfirmedStudent) {
+    // An auth-method mismatch can be a live password recovery session. A prefetched
+    // app URL must not revoke that session while the password form is being used.
+    if (unconfirmedStudent) await supabase.auth.signOut({ scope: "local" });
+    if (pathname === "/login") return response;
+    return pathname.startsWith("/api/")
+      ? withSessionCookies(NextResponse.json({ error: "Sign in with the permitted method for your account." }, { status: 401 }))
+      : redirectTo("/login", true);
   }
   // Login owns authenticated redirects; project pages own project-level authorization.
   const roles = requiredRouteRoles(pathname);

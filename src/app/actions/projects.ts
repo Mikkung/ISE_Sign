@@ -225,7 +225,7 @@ function isExpectedProjectStoragePath(input: {
 }
 
 async function requireSupabase() {
-  const supabase = await createSupabaseServerClient();
+  const supabase = await createSupabaseServerClient({ requireAuthMethod: true });
 
   if (!supabase) {
     throw new Error("Supabase is not configured. Add NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY.");

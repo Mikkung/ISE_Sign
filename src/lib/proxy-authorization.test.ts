@@ -1,16 +1,18 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
+import { studentSessionProof } from "../lib/auth-method";
 import { proxy } from "../proxy";
 
 const state = vi.hoisted(() => ({
   signedIn: false, role: "student", active: true, confirmed: true,
-  missingProfile: false, refresh: false, signedOut: false
+  missingProfile: false, refresh: false, signedOut: false, method: ""
 }));
 vi.mock("@supabase/ssr", () => ({
   createServerClient: (_url: string, _key: string, options: {
     cookies: { setAll(cookies: Array<{ name: string; value: string; options: Record<string, unknown> }>): void }
   }) => ({
     auth: {
+      getSession: async () => ({ data: { session: state.signedIn ? { access_token: accessToken() } : null } }),
       getUser: async () => {
         if (state.refresh) options.cookies.setAll([{ name: "session", value: "refreshed", options: { httpOnly: true, path: "/" } }]);
         return { data: { user: state.signedIn ? {
@@ -35,10 +37,18 @@ vi.mock("@supabase/ssr", () => ({
 beforeEach(() => {
   vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://test.supabase.co");
   vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", "test-anon-key");
-  Object.assign(state, { signedIn: false, role: "student", active: true, confirmed: true, missingProfile: false, refresh: false, signedOut: false });
+  vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "test-proof-key");
+  Object.assign(state, { signedIn: false, role: "student", active: true, confirmed: true, missingProfile: false, refresh: false, signedOut: false, method: "" });
 });
 afterEach(() => vi.unstubAllEnvs());
-const request = (path: string) => new NextRequest(`http://localhost:3001${path}`);
+function accessToken() {
+  const payload = { sub: "test-user", session_id: "session-1", amr: [{ method: state.method || (state.role === "student" ? "otp" : "password") }] };
+  return `test.${Buffer.from(JSON.stringify(payload)).toString("base64url")}.test`;
+}
+
+const request = (path: string, proof = true) => new NextRequest(`http://localhost:3001${path}`, {
+  headers: proof && state.role === "student" ? { cookie: `ise-student-session=${studentSessionProof(accessToken(), "test-user")}` } : undefined
+});
 
 describe("server route protection", () => {
   it("does not redirect a Server Action POST carrying an old callback query", async () => {
@@ -115,6 +125,14 @@ describe("server route protection", () => {
     expect(response.status).toBe(200);
     expect(state.signedOut).toBe(true);
     expect(response.cookies.get("session")?.value).toBe("");
+  });
+  it.each([
+    ["student", "password"], ["student", "otp"], ["admin", "otp"], ["staff", "otp"], ["approver", "otp"]
+  ])("denies mismatched or unproven sessions for %s using %s", async (role, method) => {
+    Object.assign(state, { signedIn: true, role, method });
+    const response = await proxy(request("/projects/new?tab=staff", false));
+    expect(new URL(response.headers.get("location")!).pathname).toBe("/login");
+    expect(state.signedOut).toBe(false);
   });
   it("fails closed on protected routes when Supabase is unconfigured", async () => {
     vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "");

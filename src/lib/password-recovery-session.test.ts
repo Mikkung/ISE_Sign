@@ -44,7 +44,7 @@ describe("recovery authorization", () => {
     expect(await hasRecoverySession(first.supabase)).toBe(false);
     expect(first.getUser).not.toHaveBeenCalled();
 
-    expect(await grantRecoverySession(first.supabase, first.access_token, "owner@example.invalid")).toBe(true);
+    expect(await grantRecoverySession(first.supabase, first.access_token, "owner@example.invalid")).toBe("granted");
     expect(first.getUser).toHaveBeenCalledWith(first.access_token);
     expect(await hasRecoverySession(first.supabase)).toBe(true);
     expect(await hasRecoverySession(actor("owner", "normal-login").supabase)).toBe(false);

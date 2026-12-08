@@ -1,7 +1,7 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { findActiveStudentByEmail } from "@/lib/student-directory";
@@ -9,6 +9,10 @@ import {
   clearRecoveryState, getRecoveryRequest, grantRecoverySession, hasRecoverySession,
   recoveryConfigured, recoveryOtpSettings, rememberRecoveryRequest
 } from "@/lib/password-recovery";
+import {
+  authProofCookieOptions, hasStudentRequestProof, isPasswordRole,
+  studentRequestCookie, studentRequestProof, studentSessionCookie, studentSessionProof
+} from "@/lib/auth-method";
 import { getPasswordRecoveryRedirect, safeInternalPath } from "@/lib/site-url";
 import {
   redirectPathForRole,
@@ -44,24 +48,23 @@ export async function loginAction(formData: FormData) {
   const email = String(formData.get("email") ?? "").trim().toLowerCase();
   const password = String(formData.get("password") ?? "");
   const next = safeNextPath(formData.get("next"));
+  const fail = (error: string) => redirect(`/login?${new URLSearchParams({
+    tab: "staff", error, ...(email ? { staffEmail: email } : {}), ...(next ? { next } : {})
+  })}`);
   const supabase = await createSupabaseServerClient();
 
   if (!supabase) {
-    redirect("/login?error=Supabase%20is%20not%20configured");
+    return fail("Sign-in is unavailable.");
   }
 
   if (!email || !password) {
-    redirect("/login?error=Email%20and%20password%20are%20required");
+    return fail("Email and password are required.");
   }
 
   const { data, error } = await supabase.auth.signInWithPassword({ email, password });
 
   if (error || !data.user) {
-    if (error?.message.toLowerCase().includes("confirm")) {
-      redirect(`/verify-email?email=${encodeURIComponent(email)}`);
-    }
-
-    redirect("/login?error=Invalid%20email%20or%20password");
+    return fail("Invalid email or password.");
   }
 
   const { data: profile } = await supabase
@@ -72,25 +75,34 @@ export async function loginAction(formData: FormData) {
   const role = profile?.role as UserRole | undefined;
 
   if (!profile || !role || profile.is_active === false) {
-    await supabase.auth.signOut();
+    await supabase.auth.signOut({ scope: "local" });
     redirect("/unauthorized");
   }
 
   if (role === "student") {
-    await supabase.auth.signOut();
+    await supabase.auth.signOut({ scope: "local" });
     redirect(
       studentLoginUrl({
         studentEmail: email,
-        studentError: "Requesters sign in with an email verification code."
+        studentError: "Requesters sign in with an email verification code.",
+        ...(next ? { next } : {})
       })
     );
   }
 
+  if (!isPasswordRole(role)) {
+    await supabase.auth.signOut({ scope: "local" });
+    redirect("/unauthorized");
+  }
+  await clearRecoveryState();
   redirect(next || redirectPathForRole(role));
 }
 
 export async function logoutAction() {
   await clearRecoveryState();
+  const store = await cookies();
+  store.delete(studentSessionCookie);
+  store.delete(studentRequestCookie);
   const supabase = await createSupabaseServerClient();
 
   if (supabase) {
@@ -158,9 +170,12 @@ export async function verifyRecoveryCodeAction(formData: FormData) {
     redirect(passwordRecoveryUrl({ resetError: reason }));
   }
 
-  if (!data.session || !await grantRecoverySession(supabase, data.session.access_token, email.email)) {
+  const outcome = data.session ? await grantRecoverySession(supabase, data.session.access_token, email.email) : "denied";
+  if (outcome !== "granted") {
     if (data.session) await supabase.auth.signOut({ scope: "local" });
-    redirect(passwordRecoveryUrl({ resetError: "code_invalid" }));
+    await clearRecoveryState();
+    (await cookies()).delete(studentSessionCookie);
+    redirect(passwordRecoveryUrl({ resetError: outcome === "student" ? "student_otp" : "code_invalid" }));
   }
   redirect("/update-password");
 }
@@ -211,9 +226,11 @@ export async function sendStudentLoginCodeAction(formData: FormData) {
 
   const student = await findActiveStudentByEmail(emailResult.email);
 
+  const otpSettings = recoveryOtpSettings();
+  const proof = otpSettings && studentRequestProof(emailResult.email, Date.now() + otpSettings.expiry * 1000);
   const supabase = await createSupabaseServerClient();
 
-  if (!supabase) {
+  if (!supabase || !proof || !otpSettings) {
     redirect(studentLoginUrl({ studentEmail: emailResult.email, studentError: "Supabase is not configured.", ...(next ? { next } : {}) }));
   }
 
@@ -247,6 +264,7 @@ export async function sendStudentLoginCodeAction(formData: FormData) {
     redirect(studentLoginUrl({ studentEmail: emailResult.email, studentError: studentLoginGenericError, ...(next ? { next } : {}) }));
   }
 
+  (await cookies()).set(studentRequestCookie, proof, authProofCookieOptions(otpSettings.expiry));
   redirect(studentLoginUrl({ studentEmail: emailResult.email, codeSent: "1", ...(next ? { next } : {}) }));
 }
 
@@ -261,6 +279,11 @@ export async function verifyStudentLoginCodeAction(formData: FormData) {
 
   if (!/^\d{6}$/.test(token)) {
     redirect(studentLoginUrl({ studentEmail: emailResult.email, codeSent: "1", studentError: studentOtpError, ...(next ? { next } : {}) }));
+  }
+
+  const store = await cookies();
+  if (!hasStudentRequestProof(emailResult.email, store.get(studentRequestCookie)?.value)) {
+    redirect(studentLoginUrl({ studentEmail: emailResult.email, studentError: "Request a new verification code in this browser.", ...(next ? { next } : {}) }));
   }
 
   const student = await findActiveStudentByEmail(emailResult.email);
@@ -278,14 +301,14 @@ export async function verifyStudentLoginCodeAction(formData: FormData) {
   });
 
   if (error || !data.user || data.user.email?.toLowerCase() !== emailResult.email) {
-    await supabase.auth.signOut();
+    await supabase.auth.signOut({ scope: "local" });
     redirect(studentLoginUrl({ studentEmail: emailResult.email, codeSent: "1", studentError: studentOtpError, ...(next ? { next } : {}) }));
   }
 
   const admin = createSupabaseAdminClient();
 
   if (!admin) {
-    await supabase.auth.signOut();
+    await supabase.auth.signOut({ scope: "local" });
     redirect(studentLoginUrl({ studentEmail: emailResult.email, codeSent: "1", studentError: "Requester sign-in is not configured.", ...(next ? { next } : {}) }));
   }
 
@@ -295,13 +318,22 @@ export async function verifyStudentLoginCodeAction(formData: FormData) {
     .eq("id", data.user.id)
     .maybeSingle();
   if (profileLookupError || existingProfile?.is_active === false) {
-    await supabase.auth.signOut();
+    await supabase.auth.signOut({ scope: "local" });
     redirect(studentLoginUrl({ studentEmail: emailResult.email, codeSent: "1", studentError: studentOtpError, ...(next ? { next } : {}) }));
   }
   const displayName = student
     ? `${student.firstName} ${student.lastName}`.trim()
     : String(existingProfile?.display_name ?? data.user.user_metadata?.display_name ?? emailResult.email.split("@")[0]);
-  const role = (existingProfile?.role as UserRole | undefined) ?? "student";
+  if (existingProfile && existingProfile.role !== "student") {
+    await supabase.auth.signOut({ scope: "local" });
+    store.delete(studentRequestCookie);
+    redirect(studentLoginUrl({ studentError: "This account cannot sign in with a verification code. Registered staff and faculty can use Staff / Faculty sign-in.", ...(next ? { next } : {}) }));
+  }
+  const proof = data.session && studentSessionProof(data.session.access_token, data.user.id);
+  if (!proof) {
+    await supabase.auth.signOut({ scope: "local" });
+    redirect(studentLoginUrl({ studentError: studentOtpError, ...(next ? { next } : {}) }));
+  }
   const { error: profileError } = await admin.from("profiles").upsert(
     {
       id: data.user.id,
@@ -312,9 +344,12 @@ export async function verifyStudentLoginCodeAction(formData: FormData) {
   );
 
   if (profileError) {
-    await supabase.auth.signOut();
+    await supabase.auth.signOut({ scope: "local" });
     redirect(studentLoginUrl({ studentEmail: emailResult.email, codeSent: "1", studentError: studentOtpError, ...(next ? { next } : {}) }));
   }
 
-  redirect(next || redirectPathForRole(role));
+  await clearRecoveryState();
+  store.delete(studentRequestCookie);
+  store.set(studentSessionCookie, proof, authProofCookieOptions(400 * 24 * 60 * 60));
+  redirect(next || redirectPathForRole("student"));
 }

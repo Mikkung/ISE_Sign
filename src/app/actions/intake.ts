@@ -11,7 +11,7 @@ import { validateStudentWorkflow } from "@/lib/student-workflow";
 import { buildStudentWorkflowRpcSteps } from "@/lib/student-workflow-persistence";
 
 async function requireOfficer() {
-  const supabase = await createSupabaseServerClient();
+  const supabase = await createSupabaseServerClient({ requireAuthMethod: true });
   if (!supabase) throw new Error(intakeUnavailableMessage);
   const { data: { user }, error } = await supabase.auth.getUser();
   if (error || !user) redirect("/login");
