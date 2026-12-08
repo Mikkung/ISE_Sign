@@ -84,3 +84,11 @@ Set `TMPDIR` to an existing writable OS temporary directory first (e.g. `export 
 1. Verify the checkout and the deployment setting with `git status --short --branch` and `git show HEAD:vercel.json`.
 2. Run only the tests relevant to the next change. Use `npm run uat:test` when changing authenticated UAT behavior or its environment.
 3. Keep the production release separate. Do not reapply 018-020 or apply 021 remotely without explicit approval. Never push a commit on the feature branch that removes the Vercel opt-out. Use `node scripts/scan-release-secrets.mjs --staged` before committing.
+
+### Annual Project Planning
+
+Apply `022_annual_project_planning.sql` then `023_planning_reminder_delivery.sql` to the isolated database before starting the updated app. Run the existing isolated UAT stack, build with its loopback Supabase configuration, then run `node scripts/uat/planning.mjs`. That browser check creates only synthetic accounts, windows and PDFs. It uses local Mailpit for Student sign-in and leaves the test windows archived. The existing Vercel branch opt-out remains in force.
+
+Admin can manage all planning windows and grant active Staff planning access by email. Granted Staff manage their own templates, groups and windows. Student access is scoped to their published recipient snapshots. Group membership is notification-only unless explicitly listed as an authorized submitter. A draft contributes zero to the target. The first submitted project counts once through later workflow or revision statuses. Cancelled and rejected projects cease to count. Historical lateness is retained after an extension. Archived windows stop reminders and first submissions, while already-submitted projects can continue their existing workflow.
+
+Planning reminders use an independently scheduled authenticated `POST /api/planning-reminders/run` with the existing `SCHEDULER_SECRET`. Run it separately from approval reminders. Configure a scheduler with a POST method and secret header, and begin with an email-disabled window. Check recent deliveries in the window management screen. A claimed delivery with uncertain outcome becomes `unknown` and requires manual reconciliation. Keep the verified pre-planning deployment available for rollback. Disable the planning scheduler before rolling back the app and retain the additive schema and audit history.
