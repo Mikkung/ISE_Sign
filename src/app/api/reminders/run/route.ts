@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { createEmailProvider } from "@/lib/email";
+import { createEmailProvider, getSmtpConfigurationStatus, smtpFailureDiagnostic } from "@/lib/email";
 import {
   defaultReminderPolicy,
   filterAlreadyLoggedCommands,
@@ -94,9 +94,18 @@ function recipientForCommand(row: ReminderAssignmentRow, type: ReminderEventType
   return row.approver;
 }
 
+export async function GET(request: Request) {
+  const headers = { "Cache-Control": "no-store" };
+  const secret = process.env.SCHEDULER_SECRET;
+  if (!secret || request.headers.get("authorization") !== `Bearer ${secret}`) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401, headers });
+  }
+
+  return NextResponse.json(getSmtpConfigurationStatus(), { headers });
+}
+
 export async function POST(request: Request) {
   const token = request.headers.get("authorization")?.replace("Bearer ", "");
-
   if (!process.env.SCHEDULER_SECRET || token !== process.env.SCHEDULER_SECRET) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
@@ -231,7 +240,9 @@ export async function POST(request: Request) {
           } catch (sendError) {
             status = "failed";
             sentAt = null;
-            errorMessage = sendError instanceof Error ? sendError.message : "Email delivery failed.";
+            const diagnostic = smtpFailureDiagnostic(sendError);
+            console.warn("Application SMTP send failed", diagnostic);
+            errorMessage = `SMTP delivery was not confirmed (${diagnostic.code}${diagnostic.responseCode ? ` / ${diagnostic.responseCode}` : ""}).`;
             emailFailed += 1;
           }
         }
